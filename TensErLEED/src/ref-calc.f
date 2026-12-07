@@ -59,7 +59,8 @@ C  modules of the setup routines
 
 C  module of the layer stacking
 
-      USE layer_stacking, ONLY: layer_doubling, combine_bulk_layers
+      USE layer_stacking, ONLY: layer_doubling, combine_bulk_layers,
+     +                          stack_layer
 
 C  include parameter statements for dimensions etc
 
@@ -1305,9 +1306,9 @@ c          call OUTMAT(REABOV,REABOV,REABOV,REABOV,NOUT,NT)
           ASV(I) = LDIST(ISTACK,I)
         ENDDO
 
-        CALL DBGT_MOD(RAMP,TAPP,RAPM,TAMM,REBELO,REABOV,ASV,NT,        ! << optimize? TODO
-     +                PQ,EFSCAM(1,1,ISTACK),EFSCAP(1,1,ISTACK),
-     +                XS,PP,JNT)
+        CALL stack_layer(RAMP, TAPP, RAPM, TAMM, REBELO, REABOV, ASV,   ! << optimize? TODO
+     +                   NT, PQ, EFSCAM(:,:,ISTACK),
+     +                   EFSCAP(:,:,ISTACK), XS, PP, JNT, EPT)
 
 CTest
 c          write(6,*) "reflection matrix with layer ",ISTACK

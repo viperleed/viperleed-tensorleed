@@ -144,7 +144,7 @@ Column "I/O" marks routines that read or write files; their I/O moves to
 | `DBLGAS_MOD` | `lib.tleed.f` | `layer_stacking` | 6, done | `combine_bulk_layers`; takes an `energy_point`; the propagators come from `plane_wave_propagators`; `RAPM`, `TAMM`, `RBMP` and `TBPP` stay multiplied by the propagators in place and `TAPP`, `TBMM` overwritten, as in the legacy routine (`LEED` never reads `RBMP` and `TBPP` after the call, and uses `RAPM` and `TAMM` only as working space of `layer_doubling`) |
 | `SUBRAS_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `layer_doubling`; takes an `energy_point` and the `control` type (`/MS/`: `EPS`, `LITER`); the propagators come from the private `plane_wave_propagators`, which `DBGT_MOD` and `DBLGAS_MOD` will share; the `LITER` check before the convergence check, the stop, and the messages on stdout are kept |
 | `TLRTA_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `doubling_step` (private) |
-| `DBGT_MOD` | `lib.tleed.f` | `layer_stacking` | 6 | |
+| `DBGT_MOD` | `lib.tleed.f` | `layer_stacking` | 6, done | `stack_layer`; takes an `energy_point`; the propagators come from `plane_wave_propagators`; the explicit triple loops stay loops (the `CGEMV`/`CGEMM` replacements the legacy comments suggest change bits); `S1`, `S2` are the explicit sections `efscam(:,:,istack)`, `efscap(:,:,istack)`; `TA1` stays overwritten (`LEED` reloads `TAPP` before the next use) |
 | `DECIDE` | `lib.tleed.f` | `beam_selection` | 7 | sets the k-parallel of blank COMMON; message on stdout |
 | `GET_TOPLAY_PROPAGATORS` | `lib.tleed.f` | `surface_amplitudes` | 7 | |
 | `GET_TOPLAY_MULTSCATT` | `lib.tleed.f` | `surface_amplitudes` | 7 | called with 7 arguments, declared with 6 |

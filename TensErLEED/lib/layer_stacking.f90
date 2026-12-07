@@ -15,7 +15,7 @@ module layer_stacking
 
   private
 
-  public :: layer_doubling, combine_bulk_layers
+  public :: layer_doubling, combine_bulk_layers, stack_layer
 
 contains
 
@@ -373,6 +373,98 @@ contains
       end do
     end do
   end subroutine combine_bulk_layers
+
+  !> Reflection matrix of a layer on top of the stack below it, for
+  !! incidence from above only (legacy DBGT_MOD), with the matrices that
+  !! turn the amplitudes in the layer into those of the layer below.
+  !! Special version for tensor LEED.
+  !!
+  !! With the amplitudes a0 of the beams incident from above onto the layer
+  !! (found elsewhere), s1 * a0 are the amplitudes in the layer going away
+  !! from the solid just below it, in the multiple-scattering sense, and
+  !! s2 * a0 those going towards the solid just above the next layer. The
+  !! driver passes the slices efscam(:, :, istack) and efscap(:, :, istack)
+  !! as s1 and s2; they take the leading n * n entries.
+  !!
+  subroutine stack_layer(ra1, ta1, ra2, ta2, rb1, rab, vector, n, pq, s1, s2, &
+                         xs, pp, inv_pivot, point)
+    !> Number of beams.
+    integer, intent(in) :: n
+    !> Reflection and transmission of the layer for incidence from the side
+    !! opposite the stack below.
+    complex(sp), intent(in) :: ra1(n, n)
+    !> Overwritten.
+    complex(sp), intent(inout) :: ta1(n, n)
+    !> The same for incidence from the side of the stack.
+    complex(sp), intent(in) :: ra2(n, n), ta2(n, n)
+    !> Reflection matrix of the stack below.
+    complex(sp), intent(in) :: rb1(n, n)
+    !> Reflection matrix of the layer on top of the stack.
+    complex(sp), intent(out) :: rab(n, n)
+    !> Interlayer vector from the layer to the stack below.
+    real(sp), intent(in) :: vector(3)
+    !> The beams in atomic units.
+    real(sp), intent(in) :: pq(2, n)
+    !> Output matrices of the amplitudes.
+    complex(sp), intent(inout) :: s1(n, n), s2(n, n)
+    !> Working space.
+    complex(sp), intent(inout) :: xs(n)
+    !> Plane-wave propagators; calculated here.
+    complex(sp), intent(out) :: pp(n, 2)
+    !> Working space: pivot indices.
+    integer, intent(inout) :: inv_pivot(n)
+    !> Energy and parallel momentum of the incident beam.
+    type(energy_point), intent(in) :: point
+
+    complex(sp), parameter :: c_zero = (0.0_sp, 0.0_sp)
+    complex(sp) :: xx, temp
+    integer :: j, k, l, info
+
+    call plane_wave_propagators(point, pq, vector, n, pp)
+
+    ! Multiple-scattering matrix to be inverted
+    do k = 1, n
+      temp = pp(k, 1)
+      do j = 1, n
+        xx = c_zero
+        do l = 1, n
+          xx = xx - (ra2(j, l) &
+                     * pp(l, 2) &
+                     * rb1(l, k) &
+                     * temp)
+        end do
+        s1(j, k) = xx
+      end do
+      s1(k, k) = s1(k, k) + 1.0_sp
+    end do
+
+    ! LU decomposition, then substitution: ta1 = inverse(s1) * ta1
+    call cgetrf(n, n, s1, n, inv_pivot, info)
+    call cgetrs('N', n, n, s1, n, inv_pivot, ta1, n, info)
+
+    do k = 1, n
+      do l = 1, n
+        xs(l) = pp(l, 1) * ta1(l, k)
+      end do
+      do j = 1, n
+        s1(j, k) = c_zero
+        do l = 1, n
+          s1(j, k) = s1(j, k) + rb1(j, l) * xs(l)
+        end do
+      end do
+
+      do l = 1, n
+        s2(l, k) = xs(l)
+        s1(l, k) = pp(l, 2) * s1(l, k)
+      end do
+      do j = 1, n
+        rab(j, k) = ra1(j, k)
+        do l = 1, n
+          rab(j, k) = rab(j, k) + ta2(j, l) * s1(l, k)
+        end do
+      end do
+    end do
+  end subroutine stack_layer
 
   !> The plane-wave propagators over an interlayer vector, for every beam:
   !! pp(i, 1) towards the solid, pp(i, 2) away from it. Shared by the

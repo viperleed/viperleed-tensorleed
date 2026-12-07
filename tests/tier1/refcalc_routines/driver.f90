@@ -73,7 +73,8 @@ program refcalc_routines_driver
                              subplane_scattering, copy_subplane_positions, &
                              composite_layer_matrices
   use kinds, only: sp, dp
-  use layer_stacking, only: layer_doubling, combine_bulk_layers
+  use layer_stacking, only: layer_doubling, combine_bulk_layers, &
+                            stack_layer
   use leed_types, only: lattice, energy_point, control
   implicit none
 
@@ -730,25 +731,12 @@ contains
     call read_complexes(m(1:n * n))
   end subroutine load_matrix
 
-  !> layer_doubling, combine_bulk_layers, or DBGT_MOD on matrices of n beams packed in
-  !! buffers of mknt * mknt entries, with the COMMON block of ref-calc.f for
-  !! the legacy routines. Prints every matrix argument after the call.
+  !> layer_doubling, combine_bulk_layers, or stack_layer on matrices of n
+  !! beams packed in buffers of mknt * mknt entries. Prints every matrix
+  !! argument after the call.
   subroutine layer_stacking_case(routine)
     character(len=*), intent(in) :: routine
-    interface
-      subroutine dbgt_mod(ra1, ta1, ra2, ta2, rb1, rab, asd, n, pq, s1, s2, xs, &
-                          pp, ipl)
-        import :: sp
-        integer, intent(in) :: n
-        complex(sp), intent(inout) :: ra1(n, n), ta1(n, n), ra2(n, n), ta2(n, n)
-        complex(sp), intent(inout) :: rb1(n, n), rab(n, n), s1(n, n), s2(n, n)
-        complex(sp), intent(inout) :: pp(n, 2), xs(n)
-        integer, intent(inout) :: ipl(n)
-        real(sp), intent(in) :: pq(2, n), asd(3)
-      end subroutine dbgt_mod
-    end interface
     real(sp) :: e, ak2, ak3, vpi
-    common e, ak2, ak3, vpi
     type(control) :: ctrl
     integer :: n, mknt
     real(sp) :: as(3)
@@ -817,7 +805,8 @@ contains
     case default
       call load_matrix(m5, n)
       m6 = cmplx(7.0_sp, -7.0_sp, kind=sp)
-      call dbgt_mod(m1, m2, m3, m4, m5, m6, as, n, pq, s1, s2, xs, pp, ipl)
+      call stack_layer(m1, m2, m3, m4, m5, m6, as, n, pq, s1, s2, xs, pp, ipl, &
+                       energy_point(e, [ak2, ak3], vpi))
       call write_complex('RA1', m1)
       call write_complex('TA1', m2)
       call write_complex('RA2', m3)
