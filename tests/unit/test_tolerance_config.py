@@ -104,7 +104,7 @@ def test_perf_and_debug_keys():
     """The [perf] and [debug] keys exist with plausible types and ranges."""
     perf = load_tolerances()["perf"]
     assert type(perf["repetitions"]) is int and perf["repetitions"] >= 3
-    assert type(perf["benchmark_repetitions"]) is int and perf["benchmark_repetitions"] >= 5
+    assert type(perf["benchmark_repetitions"]) is int and perf["benchmark_repetitions"] >= 8
     assert isinstance(perf["cpu_min_spread"], float) and 0 < perf["cpu_min_spread"] < 1
     assert type(perf["sizing_runs"]) is int and 1 <= perf["sizing_runs"] <= 10
     assert type(perf["max_inner"]) is int and perf["max_inner"] >= 1

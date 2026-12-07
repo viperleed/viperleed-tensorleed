@@ -101,3 +101,34 @@ def test_benchmark_repetitions_from_config(reps, mocker):
     case, run = PARAMS[0].values
     test_benchmark_performance(case, run, "cand", "base", "w", lambda c, r: (c, r))
     compare.assert_called_once_with(case, run, "cand", "base", reps, "w", benchmark=True)
+
+
+def _decision(mocker, base, cand):
+    """Run test_benchmark_performance with compare_performance returning the given samples."""
+    mocker.patch.object(perf, "compare_performance",
+                        return_value=perf.PerfResult(1, 1, 1, 1, 1, 1, 1, tuple(cand), tuple(base)))
+    case, run = PARAMS[0].values
+    test_benchmark_performance(case, run, "cand", "base", "w", lambda c, r: (c, r))
+
+
+@pytest.mark.tier1
+def test_benchmark_performance_skips_when_a_minimum_is_not_reproduced(mocker):
+    """Samples whose minimum is not reproduced skip the test instead of passing or failing."""
+    th = load_tolerances()["perf"]
+    spread = [1.0, 1.0 * (1 + th["cpu_min_spread"]) * 1.5, 3.0, 3.0]
+    with pytest.raises(pytest.skip.Exception):
+        _decision(mocker, [1.0] * 4, spread)
+
+
+@pytest.mark.tier1
+def test_benchmark_performance_fails_on_a_slower_candidate(mocker):
+    """A candidate minimum above the threshold on every sample fails the test."""
+    slower = 1 + 1.2 * load_tolerances()["perf"]["cpu_rel_threshold"]
+    with pytest.raises(AssertionError):
+        _decision(mocker, [1.0] * 4, [slower] * 4)
+
+
+@pytest.mark.tier1
+def test_benchmark_performance_passes_on_equal_samples(mocker):
+    """Equal reproduced minima pass the test."""
+    _decision(mocker, [1.0] * 4, [1.0] * 4)

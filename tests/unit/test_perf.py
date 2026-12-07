@@ -132,35 +132,142 @@ def _samples(base, cand):
     return perf.PerfResult(0, 1, 0, 0, 1, 1, 1, tuple(cand), tuple(base))
 
 
-@pytest.mark.parametrize("base,cand,expected", [
-    # bimodal A/A (slow mode +16 %, in blocks): the minima agree
-    ([25.5, 29.6, 29.5, 25.7, 25.4], [29.7, 25.6, 25.5, 29.4, 29.9], perf.CPU_OK),
-    # +12 % on every sample of the candidate
-    ([25.5, 25.6, 25.4, 25.7, 25.5], [28.6, 28.7, 28.5, 28.8, 28.6], perf.CPU_REGRESSION),
-    # +5 % is below the threshold
-    ([25.5, 25.6, 25.4, 25.7, 25.5], [26.8, 26.9, 26.7, 27.0, 26.8], perf.CPU_OK),
-    # a side whose lowest samples spread by more than 10 %
-    ([25.0, 28.0, 31.0, 34.0, 37.0], [25.5, 25.6, 25.4, 25.7, 25.5], perf.CPU_INCONCLUSIVE),
-    ([25.5, 25.6, 25.4, 25.7, 25.5], [26.0, 30.0, 34.0, 36.0, 39.0], perf.CPU_INCONCLUSIVE),
-    # an unreproduced candidate minimum above a reproduced baseline minimum: regression
-    ([25.5, 25.6, 25.4, 25.7, 25.5], [30.0, 34.0, 36.0, 39.0, 42.0], perf.CPU_REGRESSION),
-    # too few samples
-    ([25.5], [25.5], perf.CPU_INCONCLUSIVE),
-])
-def test_benchmark_cpu_verdict(base, cand, expected):
-    """The benchmark CPU verdict uses minima, and is inconclusive when a minimum is not reproduced."""
-    assert perf.benchmark_cpu_verdict(_samples(base, cand), PERF) == expected
+# Verdict cases are built from the loaded thresholds. cpu_rel_threshold and
+# cpu_min_spread are equal in tolerances.toml, so each case also runs with a
+# variant of the loaded values in which they differ (the same values scaled),
+# to tell the two keys apart.
+_THRESHOLD_VARIANTS = {
+    "loaded": PERF,
+    "wide_spread": {**PERF, "cpu_min_spread": 2 * PERF["cpu_min_spread"]},
+    "narrow_spread": {**PERF, "cpu_min_spread": PERF["cpu_min_spread"] / 2},
+}
+_BASE_MIN = 25.0
+_REPS = PERF["benchmark_repetitions"]
+
+
+def _side(minimum, *others):
+    """Eight samples (benchmark_repetitions): minimum, the given others, filled with the last."""
+    rest = list(others) or [minimum]
+    return [minimum, *rest, *[rest[-1]] * (_REPS - 1 - len(rest))]
+
+
+def _verdict(base, cand, th):
+    return perf.benchmark_cpu_verdict(_samples(base, cand), th)
+
+
+@pytest.fixture(params=_THRESHOLD_VARIANTS.values(), ids=_THRESHOLD_VARIANTS.keys())
+def th(request):
+    """The loaded thresholds and variants of them with a different cpu_min_spread."""
+    return request.param
+
+
+def test_cpu_verdict_equal_samples_are_ok(th):
+    """Identical, reproducible samples on both sides give OK."""
+    assert _verdict(_side(_BASE_MIN), _side(_BASE_MIN), th) == perf.CPU_OK
+
+
+def test_cpu_verdict_candidate_minimum_at_threshold_is_ok(th):
+    """A candidate minimum exactly at (1 + cpu_rel_threshold) times the baseline minimum is OK."""
+    limit = (1 + th["cpu_rel_threshold"]) * _BASE_MIN
+    assert _verdict(_side(_BASE_MIN), _side(limit), th) == perf.CPU_OK
+
+
+def test_cpu_verdict_candidate_minimum_above_threshold_is_regression(th):
+    """A candidate minimum above (1 + cpu_rel_threshold) times the baseline minimum is a regression."""
+    above = (1 + th["cpu_rel_threshold"]) * _BASE_MIN * 1.001
+    assert _verdict(_side(_BASE_MIN), _side(above), th) == perf.CPU_REGRESSION
+
+
+def test_cpu_verdict_uses_lowest_sample_of_each_side(th):
+    """The side's value is its lowest sample: a slower second-lowest does not make a regression.
+
+    The candidate's second-lowest sample is above the threshold but within the
+    spread, so its minimum is reproduced and still counts as the value.
+    """
+    cand = _side(_BASE_MIN, _BASE_MIN * (1 + th["cpu_min_spread"]))
+    assert _verdict(_side(_BASE_MIN), cand, th) == perf.CPU_OK
+
+
+def test_cpu_verdict_whole_candidate_in_slow_mode_is_regression(th):
+    """A candidate that is slower than the threshold on every sample is a regression.
+
+    Here the slow mode of the machine (all samples) is the only thing seen of
+    the candidate, and it exceeds the threshold over a fast baseline.
+    """
+    slow = (1 + th["cpu_rel_threshold"]) * _BASE_MIN * 1.05
+    assert _verdict(_side(_BASE_MIN), _side(slow), th) == perf.CPU_REGRESSION
+
+
+def test_cpu_verdict_whole_baseline_in_slow_mode_is_ok(th):
+    """A baseline entirely in the slow mode, against a faster candidate, is OK."""
+    slow = (1 + th["cpu_rel_threshold"]) * _BASE_MIN * 1.05
+    assert _verdict(_side(slow), _side(_BASE_MIN), th) == perf.CPU_OK
+
+
+def test_cpu_verdict_bimodal_samples_with_same_minimum_are_ok(th):
+    """Both sides with fast samples and slow-mode samples, same fast minimum: OK."""
+    slow = (1 + th["cpu_rel_threshold"]) * _BASE_MIN * 1.05
+    base = _side(_BASE_MIN, _BASE_MIN * 1.001, slow)
+    cand = _side(_BASE_MIN * 1.002, _BASE_MIN * 1.003, slow)
+    assert _verdict(base, cand, th) == perf.CPU_OK
+
+
+def test_cpu_verdict_spread_boundary_is_reproduced(th):
+    """A second-lowest sample exactly cpu_min_spread above the minimum still reproduces it."""
+    edge = _side(_BASE_MIN, _BASE_MIN * (1 + th["cpu_min_spread"]))
+    assert _verdict(edge, edge, th) == perf.CPU_OK
+
+
+@pytest.mark.parametrize("unreproduced_side", ["base", "cand"])
+def test_cpu_verdict_spread_above_boundary_is_inconclusive(th, unreproduced_side):
+    """A second-lowest sample beyond cpu_min_spread leaves the minimum unreproduced: inconclusive."""
+    far = _side(_BASE_MIN, _BASE_MIN * (1 + th["cpu_min_spread"]) * 1.01)
+    sides = {"base": _side(_BASE_MIN), "cand": _side(_BASE_MIN)}
+    sides[unreproduced_side] = far
+    assert _verdict(sides["base"], sides["cand"], th) == perf.CPU_INCONCLUSIVE
+
+
+def test_cpu_verdict_spread_is_judged_on_the_two_lowest_samples(th):
+    """The spread is taken between the two lowest samples, wherever they sit in the sequence."""
+    far = _BASE_MIN * (1 + th["cpu_min_spread"]) * 1.5
+    shuffled = [_BASE_MIN * 1.001, far, far, _BASE_MIN, far, far, far, far]
+    assert _verdict(shuffled, _side(_BASE_MIN), th) == perf.CPU_OK
+
+
+def test_cpu_verdict_unreproduced_candidate_above_threshold_is_regression(th):
+    """An unreproduced candidate minimum above the threshold over a reproduced baseline is a regression."""
+    above = (1 + th["cpu_rel_threshold"]) * _BASE_MIN * 1.01
+    cand = _side(above, above * (1 + th["cpu_min_spread"]) * 1.5)
+    assert _verdict(_side(_BASE_MIN), cand, th) == perf.CPU_REGRESSION
+
+
+def test_cpu_verdict_unreproduced_baseline_is_inconclusive_even_if_candidate_is_slower(th):
+    """With an unreproduced baseline minimum, a slower candidate is inconclusive, not a regression."""
+    base = _side(_BASE_MIN, _BASE_MIN * (1 + th["cpu_min_spread"]) * 1.5)
+    cand = _side((1 + th["cpu_rel_threshold"]) * _BASE_MIN * 1.5)
+    assert _verdict(base, cand, th) == perf.CPU_INCONCLUSIVE
+
+
+def test_cpu_verdict_too_few_samples_is_inconclusive(th):
+    """A side with fewer than two samples cannot reproduce its minimum."""
+    assert _verdict([_BASE_MIN], [_BASE_MIN], th) == perf.CPU_INCONCLUSIVE
+
+
+def test_benchmark_repetitions_allow_a_reproduced_minimum():
+    """The configured number of samples per side is large enough to find a reproduced minimum."""
+    assert PERF["benchmark_repetitions"] >= 8
 
 
 def test_benchmark_mode_makes_every_execution_a_sample(tmp_path, stub_script, stub_build):
     """In benchmark mode every execution is a sample (no sizing runs; the order is B C C B B C ...)."""
     log = tmp_path / "order.log"
-    stub_build(_stub(stub_script, tmp_path / "base.py", 0.0, 1, log))
+    base = _stub(stub_script, tmp_path / "base.py", 0.0, 1, log)
+    cand = _stub(stub_script, tmp_path / "cand.py", 0.0, 1, log)
+    stub_build(side_effect=lambda root, *_: cand if Path(root).name == "cand" else base)
     (tmp_path / "in").write_text("")
     case = cases.Case("c", tmp_path, "stub", [])
     run = cases.Run("r", tmp_path / "in", None, {}, [])
-    res = perf.compare_performance(case, run, tmp_path / "a", tmp_path / "b", reps=4,
+    res = perf.compare_performance(case, run, tmp_path / "cand", tmp_path / "base", reps=4,
                                    workroot=tmp_path / "w", benchmark=True)
-    # the stub is the same for both sides: the log names it "base" throughout
-    assert len(log.read_text().split()) == 8
+    assert log.read_text().split() == ["base", "cand", "cand", "base", "base", "cand", "cand", "base"]
     assert len(res.base_cpu_samples) == len(res.cand_cpu_samples) == 4
