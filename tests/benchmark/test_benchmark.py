@@ -122,10 +122,13 @@ def test_benchmark_performance_skips_when_a_minimum_is_not_reproduced(mocker):
 
 @pytest.mark.tier1
 def test_benchmark_performance_fails_on_a_slower_candidate(mocker):
-    """A candidate minimum above the threshold on every sample fails the test."""
+    """A candidate minimum above the threshold on every sample fails the test, not skips it."""
     slower = 1 + 1.2 * load_tolerances()["perf"]["cpu_rel_threshold"]
-    with pytest.raises(AssertionError):
+    # pytest.skip.Exception is not an AssertionError: catch both, so a
+    # regression turned into a skip fails here instead of skipping this test.
+    with pytest.raises((AssertionError, pytest.skip.Exception)) as exc:
         _decision(mocker, [1.0] * 4, [slower] * 4)
+    assert exc.type is AssertionError
 
 
 @pytest.mark.tier1
