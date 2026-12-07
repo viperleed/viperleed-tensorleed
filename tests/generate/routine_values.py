@@ -49,8 +49,12 @@ def results_per_flag_set(build, run, cases, workdir):
     stdin)], after building the driver for every flag set with
     build(workdir, flags) -> executable and running it with
     run(exe, stdin) -> result. Raises GeneratorError if the results of any
-    case differ between the flag sets."""
+    case differ between the flag sets. cases may also be a function
+    cases(run, exe) of run and the executable of the first flag set that
+    returns that list, for inputs derived from results of the driver."""
     exes = [build(workdir, flags) for flags in FLAG_SETS]
+    if callable(cases):
+        cases = cases(run, exes[0])
     rows = []
     for case_id, what, stdin in cases:
         results = [run(exe, stdin) for exe in exes]
@@ -72,7 +76,8 @@ def generate(argv, description, build, run, cases, values, legacy_source,
     names the legacy file the driver links, for the "source" entry.
     live(case_id) names the arrays of a case that are compared live: they
     are left out of its "expected" (their results are still computed, for
-    the flag-set check) and listed under "live"."""
+    the flag-set check) and listed under "live"; ("*",) names all arrays of
+    the case."""
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--tl-root", required=True, type=Path,
                         help="baseline TensErLEED tree")
@@ -101,11 +106,13 @@ def _case_entry(case_id, what, stdin, result, live_arrays):
     entry = {"id": case_id, "covers": what, "stdin": stdin, "expected": result}
     if not live_arrays:
         return entry
-    missing = [name for name in live_arrays if name not in result]
+    everything = live_arrays == ("*",)
+    missing = [name for name in live_arrays if name not in result and not everything]
     if missing:
         raise GeneratorError(f"{case_id}: live arrays {missing} are not in its results")
     # the arrays printed per beam set carry a two-digit set number
-    is_live = lambda name: name in live_arrays or name.rsplit("_", 1)[0] in live_arrays
+    is_live = lambda name: (everything or name in live_arrays
+                            or name.rsplit("_", 1)[0] in live_arrays)
     entry["expected"] = {name: summary for name, summary in result.items()
                          if not is_live(name)}
     entry["live"] = [name for name in result if is_live(name)]

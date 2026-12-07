@@ -2,8 +2,9 @@ C  Calls the legacy routines of lib/lib.tleed.f that set up the angular
 C  coefficients (CAAA, CELMG, LXGENT, CPPP) and the sublattices (SLIND),
 C  and those of the energy loop up to the layer diffraction matrices of
 C  a Bravais layer (TSCATF, BEAMS, SPHRM_MOD, BEAMS_YLM, FMAT, RSMF_SIMPLE),
-C  and the composite layer (SRTLAY and GHMAT; TAUMAT; RTINV_SIMPLE), on the
-C  inputs read from stdin and prints their results. Same protocol as
+C  the composite layer (SRTLAY and GHMAT; TAUMAT; RTINV_SIMPLE), and the
+C  stacking of layers (SUBRAS_BLAS with TLRTA_BLAS; DBLGAS_MOD; DBGT_MOD),
+C  on the inputs read from stdin and prints their results. Same protocol as
 C  tier1/refcalc_routines/driver.f90 (see there).
       MODULE LEGHLP
       IMPLICIT NONE
@@ -92,6 +93,9 @@ C  FMAT with the cutoff distance of ref-calc.f
       ELSE IF (NAME.EQ.'GHMAT' .OR. NAME.EQ.'TAUMAT' .OR.
      +         NAME.EQ.'RTINV') THEN
         CALL CPDRV(NAME)
+      ELSE IF (NAME.EQ.'SUBRAS' .OR. NAME.EQ.'DBLGAS' .OR.
+     +         NAME.EQ.'DBGT') THEN
+        CALL STDRV(NAME)
       ELSE
         STOP 'unknown routine'
       ENDIF
@@ -867,5 +871,109 @@ C  Sentinel that no beam number takes: an unset entry shows in the output
         CALL WRI('NORD', NORD, NLAY)
         CALL WRC('AMULT', AMULT, NT)
         CALL WRC('CYLM', CYLM, NT*LMMAX)
+      ENDIF
+      END
+
+      SUBROUTINE LOADM(M, N, MKNT)
+C  The N x N complex matrix on stdin (column by column) packed into the
+C  first N*N entries of the buffer M of MKNT*MKNT entries, as ref-calc.f
+C  passes matrices of NT <= MKNT beams. The other entries hold a
+C  sentinel, so that the routines show if they touch them.
+      INTEGER N, MKNT
+      COMPLEX M(MKNT*MKNT)
+      M = CMPLX(7.0, -7.0)
+      CALL RDC(M, N*N)
+      END
+
+      SUBROUTINE STDRV(NAME)
+C  SUBRAS_BLAS (with TLRTA_BLAS), DBLGAS_MOD, or DBGT_MOD on matrices of N
+C  beams packed in buffers of MKNT*MKNT entries, with the COMMON blocks of
+C  ref-calc.f. Prints every matrix argument after the call (clobbered
+C  inputs, outputs and the unchanged ones alike). What SUBRAS_BLAS writes
+C  to stdout stays in the output as it is.
+      IMPLICIT NONE
+      CHARACTER*16 NAME
+      REAL RDR1
+      INTEGER N, MKNT
+      REAL E, AK2, AK3, VPI
+      COMMON E, AK2, AK3, VPI
+      INTEGER LMAXC, LITER
+      REAL EPS
+      COMMON /MS/ LMAXC, EPS, LITER
+      REAL AS(3)
+      REAL, ALLOCATABLE :: PQ(:,:)
+      INTEGER, ALLOCATABLE :: IPL(:)
+      COMPLEX, ALLOCATABLE :: M1(:), M2(:), M3(:), M4(:), M5(:), M6(:)
+      COMPLEX, ALLOCATABLE :: M7(:), M8(:), S1(:), S2(:), S3(:), S4(:)
+      COMPLEX, ALLOCATABLE :: S5(:), S6(:), PP(:,:), XS(:)
+
+      READ(5,*) N, MKNT
+      IF (NAME.EQ.'SUBRAS') THEN
+        READ(5,*) LITER
+        EPS = RDR1()
+      ENDIF
+      E = RDR1()
+      VPI = RDR1()
+      AK2 = RDR1()
+      AK3 = RDR1()
+      LMAXC = 0
+      CALL RDR(AS, 3)
+      ALLOCATE(PQ(2,MKNT), IPL(MKNT), PP(MKNT,2), XS(MKNT))
+      PQ = 0.
+      CALL RDR(PQ, 2*N)
+      ALLOCATE(M1(MKNT*MKNT), M2(MKNT*MKNT), M3(MKNT*MKNT),
+     +         M4(MKNT*MKNT), M5(MKNT*MKNT), M6(MKNT*MKNT),
+     +         M7(MKNT*MKNT), M8(MKNT*MKNT), S1(MKNT*MKNT),
+     +         S2(MKNT*MKNT), S3(MKNT*MKNT), S4(MKNT*MKNT),
+     +         S5(MKNT*MKNT), S6(MKNT*MKNT))
+      S1 = CMPLX(7.0, -7.0)
+      S2 = S1
+      S3 = S1
+      S4 = S1
+      S5 = S1
+      S6 = S1
+      PP = (0., 0.)
+      XS = (0., 0.)
+      IPL = 0
+      CALL LOADM(M1, N, MKNT)
+      CALL LOADM(M2, N, MKNT)
+      CALL LOADM(M3, N, MKNT)
+      CALL LOADM(M4, N, MKNT)
+
+      IF (NAME.EQ.'SUBRAS') THEN
+        CALL SUBRAS_BLAS(M1, M2, M3, M4, N, S1, S2, S3, S4, S5, S6, PP,
+     +                   IPL, PQ, AS)
+        CALL WRC('RA', M1, MKNT*MKNT)
+        CALL WRC('TA', M2, MKNT*MKNT)
+        CALL WRC('RB', M3, MKNT*MKNT)
+        CALL WRC('TB', M4, MKNT*MKNT)
+      ELSE IF (NAME.EQ.'DBLGAS') THEN
+        CALL LOADM(M5, N, MKNT)
+        CALL LOADM(M6, N, MKNT)
+        CALL LOADM(M7, N, MKNT)
+        CALL LOADM(M8, N, MKNT)
+        CALL DBLGAS_MOD(M1, M2, M3, M4, M5, M6, M7, M8, AS, N, PQ,
+     +                  S1, S2, PP, IPL)
+        CALL WRC('RAMP', M1, MKNT*MKNT)
+        CALL WRC('TAPP', M2, MKNT*MKNT)
+        CALL WRC('RAPM', M3, MKNT*MKNT)
+        CALL WRC('TAMM', M4, MKNT*MKNT)
+        CALL WRC('RBMP', M5, MKNT*MKNT)
+        CALL WRC('TBPP', M6, MKNT*MKNT)
+        CALL WRC('RBPM', M7, MKNT*MKNT)
+        CALL WRC('TBMM', M8, MKNT*MKNT)
+      ELSE
+        CALL LOADM(M5, N, MKNT)
+        M6 = CMPLX(7.0, -7.0)
+        CALL DBGT_MOD(M1, M2, M3, M4, M5, M6, AS, N, PQ, S1, S2, XS,
+     +                PP, IPL)
+        CALL WRC('RA1', M1, MKNT*MKNT)
+        CALL WRC('TA1', M2, MKNT*MKNT)
+        CALL WRC('RA2', M3, MKNT*MKNT)
+        CALL WRC('TA2', M4, MKNT*MKNT)
+        CALL WRC('RB1', M5, MKNT*MKNT)
+        CALL WRC('RAB', M6, MKNT*MKNT)
+        CALL WRC('S1', S1, MKNT*MKNT)
+        CALL WRC('S2', S2, MKNT*MKNT)
       ENDIF
       END
