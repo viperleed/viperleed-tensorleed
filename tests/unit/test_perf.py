@@ -128,10 +128,6 @@ def test_min_sizing_cpu_s_from_config(tmp_path, mocker, stub_script, stub_build,
     assert inner == expected
 
 
-def _samples(base, cand):
-    return perf.PerfResult(0, 1, 0, 0, 1, 1, 1, tuple(cand), tuple(base))
-
-
 # Verdict cases are built from the loaded thresholds. cpu_rel_threshold and
 # cpu_min_spread are equal in tolerances.toml, so each case also runs with a
 # variant of the loaded values in which they differ (the same values scaled),
@@ -152,7 +148,8 @@ def _side(minimum, *others):
 
 
 def _verdict(base, cand, th):
-    return perf.benchmark_cpu_verdict(_samples(base, cand), th)
+    return perf.benchmark_cpu_verdict(
+        perf.PerfResult(0, 1, 0, 0, 1, 1, 1, tuple(cand), tuple(base)), th)
 
 
 @pytest.fixture(params=_THRESHOLD_VARIANTS.values(), ids=_THRESHOLD_VARIANTS.keys())

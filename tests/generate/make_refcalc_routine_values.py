@@ -75,6 +75,7 @@ __created__ = '2026-11-11'
 __license__ = 'GPLv3+'
 
 import json
+import re
 import struct
 import subprocess
 from pathlib import Path
@@ -377,17 +378,17 @@ def _complex_lines(m):
     return [_hex(x) for z in np.asarray(m, dtype=np.complex64).ravel() for x in (z.real, z.imag)]
 
 
-def _layer_matrices(rng, n, reflection, transmission=0.8):
+def _layer_matrices(rng, n, reflection):
     """Reflection and transmission matrices (RA, TA, RB, TB) of a made-up
     asymmetric layer of n beams: reflection and transmission from above
     differ from those from below. The reflection has the entries of
     random phase and an amplitude of the order reflection / sqrt(n); the
-    transmission is dominated by its diagonal, of the size transmission."""
+    transmission is dominated by its diagonal, of the size 0.8."""
     def noise(amplitude):
         return (rng.uniform(-1, 1, (n, n)) + 1j * rng.uniform(-1, 1, (n, n))) * amplitude
 
     def transmit():
-        diag = transmission * (0.8 + 0.2 * rng.uniform(size=n)) * np.exp(
+        diag = 0.8 * (0.8 + 0.2 * rng.uniform(size=n)) * np.exp(
             2j * np.pi * rng.uniform(size=n))
         return np.diag(diag) + noise(0.1 / np.sqrt(n))
 
@@ -754,7 +755,7 @@ def _stacking_cases():
     return cases, outcomes
 
 
-def _composite_stacking_case(run, exe):
+def _composite_stacking_case(exe):
     """The case of DBGT on the matrices of a composite layer: R_TOP, T_TOP, R_BOT
     and T_BOT of RTINV_SIMPLE for the layer of the case ir100_top_oblique
     at 30 eV and LMAX 4 (computed by the legacy driver exe, with the beams of BEAMS at the same
@@ -772,12 +773,11 @@ def _composite_stacking_case(run, exe):
         raise GeneratorError(f"the layer matrices of RTINV_SIMPLE do not have {nt} beams")
     pq = [struct.unpack(">f", bytes.fromhex(bits))[0] for bits in beams["PQ_01"][1]]
     stack = dict(_STACK_OBLIQUE, ev=setup["ev"], angles=setup["angles"])
-    n = nt
-    stdin = _stacking_stdin("DBGT", n, n + 3,
+    stdin = _stacking_stdin("DBGT", nt, nt + 3,
                             [matrices[name] for name in ("R_TOP", "T_TOP", "R_BOT", "T_BOT", "R_BOT")],
                             stack, pq=pq)
     return ("dbgt_composite_layer", f"DBGT, the matrices of the composite layer of "
-            f"ir100_top_oblique at 30 eV, LMAX 4 ({n} beams, in buffers for {n + 3}), oblique "
+            f"ir100_top_oblique at 30 eV, LMAX 4 ({nt} beams, in buffers for {nt + 3}), oblique "
             "incidence", stdin)
 
 
@@ -916,13 +916,17 @@ def _all_cases(run, exe):
     """CASES with the layer-stacking cases, after checking (with the legacy
     driver exe) that those of SUBRAS_BLAS converge or stop as intended."""
     stacking, outcomes = _stacking_cases()
-    cases = [*CASES, *stacking, _composite_stacking_case(run, exe)]
+    cases = [*CASES, *stacking, _composite_stacking_case(exe)]
     for ident, _, stdin in stacking:
         if ident in outcomes:
             text = run_driver(exe, stdin)
             stops = "NO CONV IN SUBREF" in text
             if stops != (outcomes[ident] == "stops") or ("ITER IN SUBREF" in text) == stops:
                 raise GeneratorError(f"{ident} does not {outcomes[ident][:-1]}: {text}")
+            if ident == "subras_eps_zero":
+                xs = re.findall(r"^ X =(.*)$", text, re.MULTILINE)
+                if len(xs) < 2 or xs[-1] != xs[-2]:
+                    raise GeneratorError(f"{ident}: X does not stagnate before LITER: {text}")
     return cases
 
 

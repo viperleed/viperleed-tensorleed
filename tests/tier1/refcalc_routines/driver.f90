@@ -88,6 +88,8 @@ program refcalc_routines_driver
       529036]
   ! size of FAC of ref-calc.f for MLMAX = 18
   integer, parameter :: nfac = 4 * 18 + 3
+  !> Fill value of buffer entries that the routines must not touch.
+  complex(sp), parameter :: untouched = (7.0_sp, -7.0_sp)
 
   character(len=16) :: name
 
@@ -727,7 +729,7 @@ contains
   subroutine load_matrix(m, n)
     complex(sp), intent(out) :: m(:)
     integer, intent(in) :: n
-    m = cmplx(7.0_sp, -7.0_sp, kind=sp)
+    m = untouched
     call read_complexes(m(1:n * n))
   end subroutine load_matrix
 
@@ -765,7 +767,7 @@ contains
     allocate(m5(mknt * mknt), m6(mknt * mknt), m7(mknt * mknt), m8(mknt * mknt))
     allocate(s1(mknt * mknt), s2(mknt * mknt), s3(mknt * mknt), s4(mknt * mknt))
     allocate(s5(mknt * mknt), s6(mknt * mknt))
-    s1 = cmplx(7.0_sp, -7.0_sp, kind=sp)
+    s1 = untouched
     s2 = s1
     s3 = s1
     s4 = s1
@@ -804,7 +806,7 @@ contains
       call write_complex('TBMM', m8)
     case default
       call load_matrix(m5, n)
-      m6 = cmplx(7.0_sp, -7.0_sp, kind=sp)
+      m6 = untouched
       call stack_layer(m1, m2, m3, m4, m5, m6, as, n, pq, s1, s2, xs, pp, ipl, &
                        energy_point(e, [ak2, ak3], vpi))
       call write_complex('RA1', m1)

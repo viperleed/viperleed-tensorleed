@@ -15,6 +15,10 @@ module layer_stacking
 
   private
 
+  complex(sp), parameter :: c_zero = (0.0_sp, 0.0_sp)
+  complex(sp), parameter :: c_one = (1.0_sp, 0.0_sp)
+  complex(sp), parameter :: c_m_one = (-1.0_sp, 0.0_sp)
+
   public :: layer_doubling, combine_bulk_layers, stack_layer
 
 contains
@@ -136,9 +140,6 @@ contains
     !> Working space: pivot indices.
     integer, intent(inout) :: inv_pivot(n)
 
-    complex(sp), parameter :: c_zero = (0.0_sp, 0.0_sp)
-    complex(sp), parameter :: c_one = (1.0_sp, 0.0_sp)
-    complex(sp), parameter :: c_m_one = (-1.0_sp, 0.0_sp)
     complex(sp) :: p_up, p_down
     integer :: i, j, info
 
@@ -289,9 +290,6 @@ contains
     !> Energy and parallel momentum of the incident beam.
     type(energy_point), intent(in) :: point
 
-    complex(sp), parameter :: c_zero = (0.0_sp, 0.0_sp)
-    complex(sp), parameter :: c_one = (1.0_sp, 0.0_sp)
-    complex(sp), parameter :: c_m_one = (-1.0_sp, 0.0_sp)
     complex(sp) :: p_up, p_down
     integer :: i, j, k, info
 
@@ -319,7 +317,6 @@ contains
       s1(i, i) = c_one + s1(i, i)
     end do
 
-    ! LU decomposition of s1.
     call cgetrf(n, n, s1, n, inv_pivot, info)
 
     ! tapp(i, j): beam j from above, transmitted through the top layer and
@@ -347,7 +344,6 @@ contains
       s2(i, i) = c_one + s2(i, i)
     end do
 
-    ! LU decomposition of s2.
     call cgetrf(n, n, s2, n, inv_pivot, info)
 
     ! tbmm(i, j): beam j from below, transmitted through the bottom layer
@@ -385,7 +381,6 @@ contains
   !! s2 * a0 those going towards the solid just above the next layer. The
   !! driver passes the slices efscam(:, :, istack) and efscap(:, :, istack)
   !! as s1 and s2; they take the leading n * n entries.
-  !!
   subroutine stack_layer(ra1, ta1, ra2, ta2, rb1, rab, vector, n, pq, s1, s2, &
                          xs, pp, inv_pivot, point)
     !> Number of beams.
@@ -416,7 +411,6 @@ contains
     !> Energy and parallel momentum of the incident beam.
     type(energy_point), intent(in) :: point
 
-    complex(sp), parameter :: c_zero = (0.0_sp, 0.0_sp)
     complex(sp) :: xx, temp
     integer :: j, k, l, info
 

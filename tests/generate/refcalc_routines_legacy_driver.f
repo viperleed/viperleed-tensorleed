@@ -879,8 +879,9 @@ C  The N x N complex matrix on stdin (column by column) packed into the
 C  first N*N entries of the buffer M of MKNT*MKNT entries, as ref-calc.f
 C  passes matrices of NT <= MKNT beams. The other entries hold a
 C  sentinel, so that the routines show if they touch them.
-      INTEGER N, MKNT
-      COMPLEX M(MKNT*MKNT)
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: N, MKNT
+      COMPLEX, INTENT(OUT) :: M(MKNT*MKNT)
       M = CMPLX(7.0, -7.0)
       CALL RDC(M, N*N)
       END
@@ -892,7 +893,7 @@ C  ref-calc.f. Prints every matrix argument after the call (clobbered
 C  inputs, outputs and the unchanged ones alike). What SUBRAS_BLAS writes
 C  to stdout stays in the output as it is.
       IMPLICIT NONE
-      CHARACTER*16 NAME
+      CHARACTER*16, INTENT(IN) :: NAME
       REAL RDR1
       INTEGER N, MKNT
       REAL E, AK2, AK3, VPI
