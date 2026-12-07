@@ -4,8 +4,9 @@ Cases: tests/cases/benchmark/ (inputs only). Cases in GENERATED have no
 committed inputs/: their inputs are generated once per session into the
 pytest basetemp, and the case is loaded from there. For each run, the candidate
 (--tl-root) and the baseline (--baseline-tl-root) are compared
-- A/B in user CPU time (minimum per side, ABBA order, inconclusive if a side's
-  minimum is not reproduced) and peak RSS (perf thresholds,
+- A/B in user CPU time (minimum per side, ABBA order; a regression if the
+  candidate minimum exceeds a reproduced baseline minimum by more than the
+  threshold, else inconclusive if a side's minimum is not reproduced) and peak RSS (perf thresholds,
   [perf].benchmark_repetitions samples per side), and
 - in their outputs (candidate vs a fresh baseline run, tier-1 tolerances).
 """
@@ -85,7 +86,7 @@ def test_benchmark_performance(case, run, tl_root, baseline_tl_root, tmp_path, w
     assert perf.rss_ok(res, th), f"RSS {res.cand_rss_max} vs {res.base_rss_max} kB"
     verdict = perf.benchmark_cpu_verdict(res, th)
     if verdict == perf.CPU_INCONCLUSIVE:
-        pytest.skip("CPU inconclusive: the minimum of a side is not reproduced; rerun")
+        pytest.skip("CPU inconclusive: the minimum of a side is not reproduced")
     assert verdict == perf.CPU_OK, f"CPU ratio of the minima {cand_min / base_min:.3f}"
 
 

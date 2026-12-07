@@ -8,9 +8,11 @@ Sample sizing: sizing_runs, min_sizing_cpu_s, max_inner (same table).
 
 The benchmark CPU decision (benchmark_cpu_verdict) differs: the user CPU time
 of a run is bimodal on the reference machine (the slow mode only adds time), so
-it compares the minimum sample of each side, and calls the result inconclusive
-(not a regression) if a side's minimum is not reproduced by its second-lowest
-sample within cpu_min_spread.
+it compares the minimum sample of each side. A side's minimum is reproduced if
+its second-lowest sample lies within cpu_min_spread of it. With a reproduced
+baseline minimum, a candidate minimum (reproduced or not) above the threshold
+is a regression; otherwise an unreproduced minimum makes the result
+inconclusive (not a regression).
 """
 
 __authors__ = (
@@ -108,19 +110,22 @@ CPU_OK, CPU_REGRESSION, CPU_INCONCLUSIVE = "ok", "regression", "inconclusive"
 def benchmark_cpu_verdict(res, thresholds):
     """CPU_OK, CPU_REGRESSION or CPU_INCONCLUSIVE from the samples of res.
 
-    Inconclusive if, for either side, the second-lowest sample exceeds the
-    lowest by more than cpu_min_spread (the minimum is not reproduced).
-    Otherwise a regression if the candidate minimum exceeds the baseline
-    minimum by more than cpu_rel_threshold.
+    A side's minimum is reproduced if its second-lowest sample does not exceed
+    it by more than cpu_min_spread. A regression if the baseline minimum is
+    reproduced and the candidate minimum, reproduced or not, exceeds it by more
+    than cpu_rel_threshold (the candidate minimum bounds its fast mode from
+    above). Otherwise inconclusive if either minimum is not reproduced, else OK.
     """
-    mins = {}
-    for side, samples in (("base", res.base_cpu_samples), ("cand", res.cand_cpu_samples)):
+    def reproduced(samples):
         lowest = sorted(samples)[:2]
-        if len(lowest) < 2 or lowest[1] > (1 + thresholds["cpu_min_spread"]) * lowest[0]:
-            return CPU_INCONCLUSIVE
-        mins[side] = lowest[0]
-    if mins["cand"] > (1 + thresholds["cpu_rel_threshold"]) * mins["base"]:
+        return len(lowest) == 2 and lowest[1] <= (1 + thresholds["cpu_min_spread"]) * lowest[0]
+
+    base_min, cand_min = min(res.base_cpu_samples), min(res.cand_cpu_samples)
+    base_reproduced = reproduced(res.base_cpu_samples)
+    if base_reproduced and cand_min > (1 + thresholds["cpu_rel_threshold"]) * base_min:
         return CPU_REGRESSION
+    if not (base_reproduced and reproduced(res.cand_cpu_samples)):
+        return CPU_INCONCLUSIVE
     return CPU_OK
 
 

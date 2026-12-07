@@ -141,7 +141,9 @@ def _samples(base, cand):
     ([25.5, 25.6, 25.4, 25.7, 25.5], [26.8, 26.9, 26.7, 27.0, 26.8], perf.CPU_OK),
     # a side whose lowest samples spread by more than 10 %
     ([25.0, 28.0, 31.0, 34.0, 37.0], [25.5, 25.6, 25.4, 25.7, 25.5], perf.CPU_INCONCLUSIVE),
-    ([25.5, 25.6, 25.4, 25.7, 25.5], [30.0, 34.0, 36.0, 39.0, 42.0], perf.CPU_INCONCLUSIVE),
+    ([25.5, 25.6, 25.4, 25.7, 25.5], [26.0, 30.0, 34.0, 36.0, 39.0], perf.CPU_INCONCLUSIVE),
+    # an unreproduced candidate minimum above a reproduced baseline minimum: regression
+    ([25.5, 25.6, 25.4, 25.7, 25.5], [30.0, 34.0, 36.0, 39.0, 42.0], perf.CPU_REGRESSION),
     # too few samples
     ([25.5], [25.5], perf.CPU_INCONCLUSIVE),
 ])
