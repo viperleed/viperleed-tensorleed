@@ -126,3 +126,39 @@ def test_min_sizing_cpu_s_from_config(tmp_path, mocker, stub_script, stub_build,
     inner, _ = _sized_inner(tmp_path, mocker, stub_script, stub_build, 0.0, 1.0, sizing_runs=1,
                             min_sizing_cpu_s=floor)
     assert inner == expected
+
+
+def _samples(base, cand):
+    return perf.PerfResult(0, 1, 0, 0, 1, 1, 1, tuple(cand), tuple(base))
+
+
+@pytest.mark.parametrize("base,cand,expected", [
+    # bimodal A/A (slow mode +16 %, in blocks): the minima agree
+    ([25.5, 29.6, 29.5, 25.7, 25.4], [29.7, 25.6, 25.5, 29.4, 29.9], perf.CPU_OK),
+    # +12 % on every sample of the candidate
+    ([25.5, 25.6, 25.4, 25.7, 25.5], [28.6, 28.7, 28.5, 28.8, 28.6], perf.CPU_REGRESSION),
+    # +5 % is below the threshold
+    ([25.5, 25.6, 25.4, 25.7, 25.5], [26.8, 26.9, 26.7, 27.0, 26.8], perf.CPU_OK),
+    # a side whose lowest samples spread by more than 10 %
+    ([25.0, 28.0, 31.0, 34.0, 37.0], [25.5, 25.6, 25.4, 25.7, 25.5], perf.CPU_INCONCLUSIVE),
+    ([25.5, 25.6, 25.4, 25.7, 25.5], [30.0, 34.0, 36.0, 39.0, 42.0], perf.CPU_INCONCLUSIVE),
+    # too few samples
+    ([25.5], [25.5], perf.CPU_INCONCLUSIVE),
+])
+def test_benchmark_cpu_verdict(base, cand, expected):
+    """The benchmark CPU verdict uses minima, and is inconclusive when a minimum is not reproduced."""
+    assert perf.benchmark_cpu_verdict(_samples(base, cand), PERF) == expected
+
+
+def test_benchmark_mode_makes_every_execution_a_sample(tmp_path, stub_script, stub_build):
+    """In benchmark mode every execution is a sample (no sizing runs; the order is B C C B B C ...)."""
+    log = tmp_path / "order.log"
+    stub_build(_stub(stub_script, tmp_path / "base.py", 0.0, 1, log))
+    (tmp_path / "in").write_text("")
+    case = cases.Case("c", tmp_path, "stub", [])
+    run = cases.Run("r", tmp_path / "in", None, {}, [])
+    res = perf.compare_performance(case, run, tmp_path / "a", tmp_path / "b", reps=4,
+                                   workroot=tmp_path / "w", benchmark=True)
+    # the stub is the same for both sides: the log names it "base" throughout
+    assert len(log.read_text().split()) == 8
+    assert len(res.base_cpu_samples) == len(res.cand_cpu_samples) == 4

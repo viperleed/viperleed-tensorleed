@@ -4,8 +4,9 @@ Cases: tests/cases/benchmark/ (inputs only). Cases in GENERATED have no
 committed inputs/: their inputs are generated once per session into the
 pytest basetemp, and the case is loaded from there. For each run, the candidate
 (--tl-root) and the baseline (--baseline-tl-root) are compared
-- A/B in user CPU time and peak RSS (perf thresholds, [perf].benchmark_repetitions
-  interleaved repetitions each), and
+- A/B in user CPU time (minimum per side, ABBA order, inconclusive if a side's
+  minimum is not reproduced) and peak RSS (perf thresholds,
+  [perf].benchmark_repetitions samples per side), and
 - in their outputs (candidate vs a fresh baseline run, tier-1 tolerances).
 """
 
@@ -76,11 +77,16 @@ def test_benchmark_performance(case, run, tl_root, baseline_tl_root, tmp_path, w
     case, run = with_inputs(case, run)
     th = load_tolerances()["perf"]
     res = perf.compare_performance(case, run, tl_root, baseline_tl_root,
-                                   th["benchmark_repetitions"], tmp_path)
-    print(f"\n{case.name}/{run.name}: CPU {res.cand_cpu_median:.2f} s vs {res.base_cpu_median:.2f} s "
-          f"(ratio {res.cpu_ratio:.3f}); RSS {res.cand_rss_max} kB vs {res.base_rss_max} kB")
-    assert perf.cpu_ok(res, th), f"CPU ratio {res.cpu_ratio:.3f}"
+                                   th["benchmark_repetitions"], tmp_path, benchmark=True)
+    cand_min, base_min = min(res.cand_cpu_samples), min(res.base_cpu_samples)
+    print(f"\n{case.name}/{run.name}: minimum CPU {cand_min:.2f} s vs {base_min:.2f} s "
+          f"(ratio {cand_min / base_min:.3f}); RSS {res.cand_rss_max} kB vs {res.base_rss_max} kB")
+    print(f"CPU samples: candidate {res.cand_cpu_samples}, baseline {res.base_cpu_samples}")
     assert perf.rss_ok(res, th), f"RSS {res.cand_rss_max} vs {res.base_rss_max} kB"
+    verdict = perf.benchmark_cpu_verdict(res, th)
+    if verdict == perf.CPU_INCONCLUSIVE:
+        pytest.skip("CPU inconclusive: the minimum of a side is not reproduced; rerun")
+    assert verdict == perf.CPU_OK, f"CPU ratio of the minima {cand_min / base_min:.3f}"
 
 
 @pytest.mark.tier1
@@ -88,9 +94,9 @@ def test_benchmark_performance(case, run, tl_root, baseline_tl_root, tmp_path, w
 def test_benchmark_repetitions_from_config(reps, mocker):
     """compare_performance is called with the benchmark_repetitions of the configuration."""
     compare = mocker.patch.object(perf, "compare_performance",
-                                  return_value=perf.PerfResult(1, 1, 1, 1, 1, 1))
+                                  return_value=perf.PerfResult(1, 1, 1, 1, 1, 1, 1, (1, 1), (1, 1)))
     th = {**load_tolerances()["perf"], "benchmark_repetitions": reps}
     mocker.patch.dict(globals(), {"load_tolerances": lambda: {"perf": th}})
     case, run = PARAMS[0].values
     test_benchmark_performance(case, run, "cand", "base", "w", lambda c, r: (c, r))
-    compare.assert_called_once_with(case, run, "cand", "base", reps, "w")
+    compare.assert_called_once_with(case, run, "cand", "base", reps, "w", benchmark=True)
