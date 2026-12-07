@@ -28,21 +28,29 @@ RTINV_SIMPLE (THMAT, TAUY_SIMPLE, MFOLT_SIMPLE; R/T top and bottom, TSTORE)
 on sublayer stacks of Ir(100)-(2x1)-O (three sublayers; coplanar sublayers
 in arrays for three; four sublayers with equal interplanar vectors, and with
 vectors that differ only in the third or only in the first (normal)
-component;
+component; with vectors that differ by just under and just over the
+tolerance 0.001 bohr of the equal-vector test;
 sublayers out of order along the normal; t-matrices scaled up so that the
 elimination of CXMTXT interchanges rows, also from the last row and among
 several candidates), at normal and oblique incidence,
 for LMAX < MLMAX, for one call over all beams and for one call per beam set
 (offsets NA, NS > 0), as overlayer and as bulk layer; and FMAT with a
-superlattice vector 0.15 % longer than the substrate vector (first and second). Phase shifts
+superlattice vector 0.15 % longer than the substrate vector (first and second). The stacking of layers: SUBRAS_BLAS (with TLRTA_BLAS), DBLGAS_MOD and DBGT_MOD on
+matrices of made-up asymmetric layers (random phases; those of DBGT also of the
+composite layer of RTINV_SIMPLE) of n beams packed in buffers of mknt * mknt
+(n < mknt and n = mknt), at normal and oblique incidence, with one beam
+(the scalar branch of SUBRAS_BLAS), and for SUBRAS_BLAS also not converged
+within LITER, converged exactly at LITER, and EPS = 0 (the stdout, with the
+per-iteration lines, NO CONV and the stop, is compared as well). Phase shifts
 and beam lists are those of the tier-1 cases in tests/cases. Arrays are
 summarized by their count, a SHA-256 of their bits and their first values
 (harness/routine_blocks.py).
 
 The results of the cases whose ids start with a key of LIVE_ARRAYS are
-live for the arrays it lists: of the routines driven here only
-RSMF_SIMPLE (RA, TA) and RTINV_SIMPLE (R_TOP, T_TOP, R_BOT, T_BOT, TSTORE)
-call BLAS/LAPACK (CGETRF, CGETRS), and these results can differ in the last
+live for the arrays it lists ("*": all, and the stdout): of the routines driven
+here only RSMF_SIMPLE (RA, TA), RTINV_SIMPLE (R_TOP, T_TOP, R_BOT, T_BOT,
+TSTORE), SUBRAS_BLAS, DBLGAS_MOD and DBGT_MOD call BLAS/LAPACK (CGETRF,
+CGETRS, CGEMM), and these results can differ in the last
 bit between OpenBLAS and the reference BLAS (all other arrays, of these and
 of all other cases, are bit-identical under both; TAUMAT inverts with its
 own elimination, CXMTXT). values.json holds the other arrays of these cases
@@ -67,6 +75,7 @@ __created__ = '2026-11-11'
 __license__ = 'GPLv3+'
 
 import json
+import re
 import struct
 import subprocess
 from pathlib import Path
@@ -76,7 +85,7 @@ import numpy as np
 from generate.baseline_tree import GeneratorError
 from generate.routine_values import hex32 as _hex
 from generate.routine_values import generate, main, run_driver
-from harness.routine_blocks import summarize
+from harness.routine_blocks import read_blocks, summarize
 
 TESTS_DIR = Path(__file__).parents[1]
 LEGACY_DRIVER = Path(__file__).with_name("refcalc_routines_legacy_driver.f")
@@ -87,6 +96,9 @@ LINK = ["-llapack", "-lblas"]
 LIVE_ARRAYS = {
     "rsmf_": ("RA", "TA"),
     "rtinv_": ("R_TOP", "T_TOP", "R_BOT", "T_BOT", "TSTORE"),
+    "subras_": ("*",),
+    "dblgas_": ("*",),
+    "dbgt_": ("*",),
     }
 LMAX_RANGE = range(2, 19)  # the range of the DATA tables NCA and NLMS
 
@@ -361,6 +373,49 @@ def _composite_stdin(name, fin, layers, setup):
             *map(_hex, tsf_flat), *head, _hex(_TST), *map(_hex, spq), *map(_hex, spqf)]
 
 
+def _complex_lines(m):
+    """The complex values of the array m, real part first, as stdin lines."""
+    return [_hex(x) for z in np.asarray(m, dtype=np.complex64).ravel() for x in (z.real, z.imag)]
+
+
+def _layer_matrices(rng, n, reflection):
+    """Reflection and transmission matrices (RA, TA, RB, TB) of a made-up
+    asymmetric layer of n beams: reflection and transmission from above
+    differ from those from below. The reflection has the entries of
+    random phase and an amplitude of the order reflection / sqrt(n); the
+    transmission is dominated by its diagonal, of the size 0.8."""
+    def noise(amplitude):
+        return (rng.uniform(-1, 1, (n, n)) + 1j * rng.uniform(-1, 1, (n, n))) * amplitude
+
+    def transmit():
+        diag = 0.8 * (0.8 + 0.2 * rng.uniform(size=n)) * np.exp(
+            2j * np.pi * rng.uniform(size=n))
+        return np.diag(diag) + noise(0.1 / np.sqrt(n))
+
+    reflect = lambda: noise(reflection / np.sqrt(n))
+    return [m.astype(np.complex64) for m in (reflect(), transmit(), reflect(), transmit())]
+
+
+def _stacking_stdin(name, n, mknt, matrices, setup, liter=None, eps=None, pq=None):
+    """The stdin of a layer-stacking case (SUBRAS, DBLGAS or DBGT): n beams
+    of the beam list of setup["fin"] (the first n beams), in buffers of
+    mknt * mknt entries; energy and incidence of setup, the interlayer vector
+    setup["asd"] in bohr, and the n x n matrices in the order of the
+    arguments of the routine. SUBRAS has liter (default 10, the value of the
+    tier-1 inputs) and eps (default 0.001). pq (2n values) replaces the
+    momenta of the first n beams of the list."""
+    if pq is None:
+        pq = _beam_lines(setup["fin"])[1][:2 * n]
+    ak2, ak3 = _k_parallel(setup["ev"], *setup["angles"])
+    head = [name, f"{n} {mknt}"]
+    if name == "SUBRAS":
+        head += [str(10 if liter is None else liter), _hex(_F32(0.001 if eps is None else eps))]
+    return [*head,
+            *map(_hex, [_crystal_energy(setup["ev"]), _VPI, ak2, ak3, *setup["asd"]]),
+            *map(_hex, pq),
+            *[line for m in matrices for line in _complex_lines(m)]]
+
+
 _AG = _read_fin("ag100_mix", "E141_L08")
 _AG_OBL = _read_fin("ag100_oblique", "E141_L08")
 _IR = _read_fin("ir100_2x1_o", "E118_L07")
@@ -504,6 +559,17 @@ _NORMAL_ONLY_LAYERS = [
                                   (3, 2.75, 2.7116, 1.3558)]},
     *_THICK_LAYERS[2:],
 ]
+# the thick layer with its last sublayer moved by 0.0004 and by 0.0006 Angstrom
+# (0.00076 and 0.00113 bohr) along the normal: the vector from the first
+# sublayer to it differs from the one from the second to the third by just
+# under and just over the 0.001 bohr of the equal-vector test of SRTLAY
+_NEAR_EQUAL_LAYERS, _NOT_QUITE_EQUAL_LAYERS = [
+    [*_THICK_LAYERS[:1],
+     {**_THICK_LAYERS[1], "subs": [*_THICK_LAYERS[1]["subs"][:3],
+                                   (3, 1.9174 + shift, 2.7116, 1.3558)]},
+     *_THICK_LAYERS[2:]]
+    for shift in (0.0004, 0.0006)
+]
 # a composite bulk layer of two coplanar sublayers (direct lattice sum only)
 _BULK_COPLANAR_LAYERS = [{"lay": 2, "subs": [(3, 0.0, 0.0, 0.0), (3, 0.0, 1.3558, 1.3558)]}]
 _IR_LATTICE = {"ideg": 2, "nl1": 2, "nl2": 1}
@@ -545,6 +611,16 @@ _COMPOSITE_SETUPS = [
      "oblique incidence",
      _IR, _NORMAL_ONLY_LAYERS, dict(layer=2, lmax=5, mlmax=5, mnsub=4, ev=100.0,
                                     angles=(10.0, 20.0), mode="O", **_IR_LATTICE)),
+    ("ir100_thick_near_equal_vectors", "the same four sublayers with the last one moved "
+     "0.0004 Angstrom along the normal: two interplanar vectors differ by 0.00076 bohr, "
+     "just under the tolerance of the equal-vector test (NGEQ), oblique incidence",
+     _IR, _NEAR_EQUAL_LAYERS, dict(layer=2, lmax=5, mlmax=5, mnsub=4, ev=100.0,
+                                   angles=(10.0, 20.0), mode="O", **_IR_LATTICE)),
+    ("ir100_thick_not_quite_equal_vectors", "the same with the last sublayer moved "
+     "0.0006 Angstrom: the vectors differ by 0.00113 bohr, just over the tolerance "
+     "(no copy), oblique incidence",
+     _IR, _NOT_QUITE_EQUAL_LAYERS, dict(layer=2, lmax=5, mlmax=5, mnsub=4, ev=100.0,
+                                        angles=(10.0, 20.0), mode="O", **_IR_LATTICE)),
     ("ir100_strong_scatterers", "the top layer with t-matrices 20 times as large "
      "(not physical: the pivot search of the elimination in CXMTXT interchanges rows), "
      "oblique incidence",
@@ -583,6 +659,127 @@ _FMAT_FOLD_015 = [
      "longer than the substrate vector", _SQ, ((2.88, 0.0), (0.0, 2.8843)), 1, 1, 2),
 ]
 _FOLD_015_INCIDENCES = ((50.0, (0.0, 0.0)), (120.0, (15.0, 25.0)))
+
+# the interlayer vector (bohr: 1.9 Angstrom along the surface normal, and a
+# lateral shift) and the incidences of the layer-stacking cases
+_STACK_NORMAL = dict(fin=_IR, ev=100.0, angles=(0.0, 0.0), asd=(3.6, 0.0, 0.0))
+_STACK_OBLIQUE = dict(fin=_IR, ev=100.0, angles=(20.0, 10.0), asd=(3.6, 2.5, 1.2))
+
+
+def _stacking_matrices(seed, n, routine, reflection=0.6, symmetric=False, same=False):
+    """The matrices of a layer-stacking case, from a random generator seeded
+    with seed: SUBRAS has RA, TA, RB, TB; DBLGAS the matrices of two
+    layers; DBGT those of one and an extra reflection matrix. A symmetric
+    layer has equal reflection and transmission from above and from below;
+    with same, the second layer of DBLGAS is the first."""
+    rng = np.random.default_rng(seed)
+    layers = [_layer_matrices(rng, n, reflection) for _ in range(2)]
+    if symmetric:
+        layers = [[r, t, r, t] for r, t, *_ in layers]
+    if routine == "DBLGAS":
+        return [*layers[0], *layers[0 if same else 1]]
+    if routine == "DBGT":
+        return [*layers[0], layers[1][0]]
+    return layers[0]
+
+
+# (id, what, routine, beams n, buffer dimension mknt, setup, matrix options,
+# SUBRAS options (liter, eps, outcome: "converges" or "stops")). The matrices
+# are those of made-up asymmetric layers (random phases)
+_STACKING = [
+    ("subras_packed_oblique", "an asymmetric bulk unit of 7 beams in buffers for 12 "
+     "(NT < MKNT, packed), oblique incidence", "SUBRAS", 7, 12, _STACK_OBLIQUE, {},
+     dict(outcome="converges")),
+    ("subras_full_normal", "6 beams in buffers for 6 (NT = MKNT), normal incidence",
+     "SUBRAS", 6, 6, _STACK_NORMAL, {}, dict(outcome="converges")),
+    ("subras_symmetric", "a symmetric layer (RB = RA, TB = TA) of 5 beams, oblique "
+     "incidence", "SUBRAS", 5, 8, _STACK_OBLIQUE, dict(symmetric=True),
+     dict(outcome="converges")),
+    ("subras_strong_reflection", "a layer of strong reflection (more doublings), "
+     "9 beams, oblique incidence", "SUBRAS", 9, 11, _STACK_OBLIQUE,
+     dict(reflection=0.9), dict(outcome="converges")),
+    ("subras_single_beam", "one beam in buffers for 4 (the scalar branch of SUBRAS_BLAS), "
+     "oblique incidence", "SUBRAS", 1, 4, _STACK_OBLIQUE, {}, dict(outcome="converges")),
+    ("subras_single_beam_exact", "one beam in buffers for 1, normal incidence",
+     "SUBRAS", 1, 1, _STACK_NORMAL, {}, dict(outcome="converges")),
+    ("subras_no_convergence", "the convergence is not reached within LITER = 2 "
+     "(7 beams): the output up to NO CONV and the stop are kept",
+     "SUBRAS", 7, 9, _STACK_OBLIQUE, {}, dict(liter=2, outcome="stops")),
+    ("subras_liter_at_convergence", "LITER = 3 equals the number of doublings that "
+     "converge (7 beams): the LITER check comes first, so the routine stops",
+     "SUBRAS", 7, 9, _STACK_OBLIQUE, {}, dict(liter=3, outcome="stops")),
+    ("subras_single_beam_no_convergence", "one beam, LITER = 3: not converged within "
+     "LITER (the scalar branch), stops", "SUBRAS", 1, 3, _STACK_OBLIQUE, {},
+     dict(liter=3, outcome="stops")),
+    ("subras_single_beam_liter_at_convergence", "one beam, LITER = 4 equals the number "
+     "of doublings that converge: stops", "SUBRAS", 1, 3, _STACK_OBLIQUE, {},
+     dict(liter=4, outcome="stops")),
+    ("subras_eps_zero", "EPS = 0 with a change of X that reaches exactly zero (7 beams): "
+     "converged only with <= in the test, so SUBRAS_BLAS runs to LITER and stops",
+     "SUBRAS", 7, 9, _STACK_OBLIQUE, {}, dict(liter=6, eps=0.0, outcome="stops")),
+    ("dblgas_two_layers_packed_oblique", "two different bulk layers of 8 beams in "
+     "buffers for 11 (packed), the interlayer vector with lateral components, oblique "
+     "incidence", "DBLGAS", 8, 11, _STACK_OBLIQUE, {}, {}),
+    ("dblgas_full_normal", "two different bulk layers of 5 beams in buffers for 5, "
+     "interlayer vector along the normal, normal incidence", "DBLGAS", 5, 5,
+     _STACK_NORMAL, {}, {}),
+    ("dblgas_same_layer_oblique", "the same asymmetric layer twice (7 beams in buffers "
+     "for 9), oblique incidence", "DBLGAS", 7, 9, _STACK_OBLIQUE, dict(same=True), {}),
+    ("dblgas_symmetric_layers", "two different symmetric layers (6 beams), oblique "
+     "incidence", "DBLGAS", 6, 8, _STACK_OBLIQUE, dict(symmetric=True), {}),
+    ("dblgas_single_beam", "one beam in buffers for 3, oblique incidence", "DBLGAS", 1, 3,
+     _STACK_OBLIQUE, {}, {}),
+    ("dbgt_packed_oblique", "a layer of 7 beams in buffers for 10 (packed) on a reflection "
+     "matrix below, the interlayer vector with lateral components, oblique incidence",
+     "DBGT", 7, 10, _STACK_OBLIQUE, {}, {}),
+    ("dbgt_full_normal", "5 beams in buffers for 5, normal incidence", "DBGT", 5, 5,
+     _STACK_NORMAL, {}, {}),
+    ("dbgt_symmetric_layer", "a symmetric layer of 6 beams, oblique incidence", "DBGT", 6, 8,
+     _STACK_OBLIQUE, dict(symmetric=True), {}),
+    ("dbgt_single_beam", "one beam in buffers for 2, oblique incidence", "DBGT", 1, 2,
+     _STACK_OBLIQUE, {}, {}),
+]
+
+
+def _stacking_cases():
+    """The layer-stacking cases as (id, what, stdin) and their expected outcomes
+    {id: "converges" or "stops"} of SUBRAS_BLAS."""
+    cases, outcomes = [], {}
+    for seed, (ident, what, routine, n, mknt, setup, options, subras) in enumerate(_STACKING):
+        matrices = _stacking_matrices(seed, n, routine, **options)
+        liter, eps = subras.get("liter"), subras.get("eps")
+        cases.append((ident, f"{routine}, {what}",
+                      _stacking_stdin(routine, n, mknt, matrices, setup, liter, eps)))
+        if "outcome" in subras:
+            outcomes[ident] = subras["outcome"]
+    return cases, outcomes
+
+
+def _composite_stacking_case(exe):
+    """The case of DBGT on the matrices of a composite layer: R_TOP, T_TOP, R_BOT
+    and T_BOT of RTINV_SIMPLE for the layer of the case ir100_top_oblique
+    at 30 eV and LMAX 4 (computed by the legacy driver exe, with the beams of BEAMS at the same
+    energy and incidence), with the interlayer vector of an oblique stack
+    and the bottom reflection matrix as the reflection of what lies below."""
+    setup = {**next(setup for ident, *_, setup in _COMPOSITE_SETUPS
+                    if ident == "ir100_top_oblique"), "ev": 30.0, "lmax": 4, "mlmax": 4}
+    rtinv = read_blocks(run_driver(exe, _composite_stdin("RTINV", _IR, _IR_LAYERS, setup)))[0]
+    beams = read_blocks(run_driver(exe, _beams_stdin(_IR, *setup["angles"], [setup["ev"]])))[0]
+    nt = int(beams["NT_NP_MPU_01"][1][0])
+    values = {name: [struct.unpack(">f", bytes.fromhex(bits))[0] for bits in rtinv[name][1]]
+              for name in ("R_TOP", "T_TOP", "R_BOT", "T_BOT")}
+    matrices = {name: np.array(v[0::2]) + 1j * np.array(v[1::2]) for name, v in values.items()}
+    if any(m.size != nt**2 for m in matrices.values()):
+        raise GeneratorError(f"the layer matrices of RTINV_SIMPLE do not have {nt} beams")
+    pq = [struct.unpack(">f", bytes.fromhex(bits))[0] for bits in beams["PQ_01"][1]]
+    stack = dict(_STACK_OBLIQUE, ev=setup["ev"], angles=setup["angles"])
+    stdin = _stacking_stdin("DBGT", nt, nt + 3,
+                            [matrices[name] for name in ("R_TOP", "T_TOP", "R_BOT", "T_BOT", "R_BOT")],
+                            stack, pq=pq)
+    return ("dbgt_composite_layer", f"DBGT, the matrices of the composite layer of "
+            f"ir100_top_oblique at 30 eV, LMAX 4 ({nt} beams, in buffers for {nt + 3}), oblique "
+            "incidence", stdin)
+
 
 # (id, what it covers, stdin lines of the driver)
 CASES = [
@@ -691,6 +888,10 @@ def _check_composite_cases():
         ("thick_normal_only_vectors",
          all(n == "0" for n in heads("thick_normal_only_vectors", "NGEQ"))
          and _differ_only_in(0, heads("thick_normal_only_vectors", "POSS"))),
+        ("thick_near_equal_vectors",
+         any(n != "0" for n in heads("thick_near_equal_vectors", "NGEQ"))),
+        ("thick_not_quite_equal_vectors",
+         all(n == "0" for n in heads("thick_not_quite_equal_vectors", "NGEQ"))),
         ("unsorted_oblique", heads("unsorted_oblique", "NORD") != ["1", "2", "3"]),
         ("coplanar", heads("coplanar", "DRL")[0] == "00000000"),
         ]
@@ -711,10 +912,28 @@ def _check_pstemp_exit():
                                  f"{'an early exit' if zero else 'no early exit'}")
 
 
+def _all_cases(run, exe):
+    """CASES with the layer-stacking cases, after checking (with the legacy
+    driver exe) that those of SUBRAS_BLAS converge or stop as intended."""
+    stacking, outcomes = _stacking_cases()
+    cases = [*CASES, *stacking, _composite_stacking_case(exe)]
+    for ident, _, stdin in stacking:
+        if ident in outcomes:
+            text = run_driver(exe, stdin)
+            stops = "NO CONV IN SUBREF" in text
+            if stops != (outcomes[ident] == "stops") or ("ITER IN SUBREF" in text) == stops:
+                raise GeneratorError(f"{ident} does not {outcomes[ident][:-1]}: {text}")
+            if ident == "subras_eps_zero":
+                xs = re.findall(r"^ X =(.*)$", text, re.MULTILINE)
+                if len(xs) < 2 or xs[-1] != xs[-2]:
+                    raise GeneratorError(f"{ident}: X does not stagnate before LITER: {text}")
+    return cases
+
+
 def _generate(argv=None):
     """Generate tier1/refcalc_routines/values.json from the baseline."""
     generate(argv, __doc__.splitlines()[0], build_legacy_driver, run_legacy_driver,
-             CASES, VALUES, "lib/lib.tleed.f",
+             _all_cases, VALUES, "lib/lib.tleed.f",
              live=lambda case_id: next((arrays for prefix, arrays in LIVE_ARRAYS.items()
                                         if case_id.startswith(prefix)), ()))
     _check_pstemp_exit()

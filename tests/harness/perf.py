@@ -5,6 +5,14 @@ CPU: candidate median user CPU <= (1 + cpu_rel_threshold) * baseline median;
 RSS: candidate max RSS - baseline max RSS <= max(rss_rel_threshold * baseline,
 rss_abs_floor_kb).
 Sample sizing: sizing_runs, min_sizing_cpu_s, max_inner (same table).
+
+The benchmark CPU decision (benchmark_cpu_verdict) differs: the user CPU time
+of a run is bimodal on the reference machine (the slow mode only adds time), so
+it compares the minimum sample of each side. A side's minimum is reproduced if
+its second-lowest sample lies within cpu_min_spread of it. With a reproduced
+baseline minimum, a candidate minimum (reproduced or not) above the threshold
+is a regression; otherwise an unreproduced minimum makes the result
+inconclusive (not a regression).
 """
 
 __authors__ = (
@@ -34,11 +42,17 @@ class PerfResult:
     cand_rss_max: int
     base_rss_max: int
     inner: int = 1  # executions per sample
+    cand_cpu_samples: tuple = ()
+    base_cpu_samples: tuple = ()
 
 
 def compare_performance(case, run, candidate_root, baseline_root, reps, workroot,
-                        sample_cpu_s=0.0):
+                        sample_cpu_s=0.0, benchmark=False):
     """Run baseline and candidate interleaved (B, C, B, C, ...) reps times each.
+
+    With benchmark=True the order alternates (B, C, C, B, B, C, ...) so that
+    neither side is always second, and no sizing runs are made (inner = 1;
+    sample_cpu_s is ignored): every execution is a sample.
 
     One sample = `inner` executions in fresh run directories under workroot,
     with `inner` chosen from the median of sizing_runs baseline executions so that
@@ -62,15 +76,16 @@ def compare_performance(case, run, candidate_root, baseline_root, reps, workroot
         return res
 
     cfg = cases.load_tolerances()["perf"]
-    first = [once("base") for _ in range(cfg["sizing_runs"])]
+    first = [] if benchmark else [once("base") for _ in range(cfg["sizing_runs"])]
     inner = 1
-    if sample_cpu_s > 0:
+    if sample_cpu_s > 0 and not benchmark:
         typical = max(statistics.median(r.user_cpu_s for r in first), cfg["min_sizing_cpu_s"])
         inner = min(cfg["max_inner"], max(1, math.ceil(sample_cpu_s / typical)))
     cpu = {"base": [], "cand": []}
     rss = {"base": [r.max_rss_kb for r in first], "cand": []}
-    for _ in range(reps):
-        for label in ("base", "cand"):
+    for rep in range(reps):
+        order = ("base", "cand") if not (benchmark and rep % 2) else ("cand", "base")
+        for label in order:
             total = 0.0
             for _ in range(inner):
                 res = once(label)
@@ -80,12 +95,38 @@ def compare_performance(case, run, candidate_root, baseline_root, reps, workroot
     base_cpu, cand_cpu = statistics.median(cpu["base"]), statistics.median(cpu["cand"])
     base_rss, cand_rss = max(rss["base"]), max(rss["cand"])
     return PerfResult(cand_cpu / base_cpu if base_cpu > 0 else float("inf"),
-                      cand_rss / base_rss, cand_cpu, base_cpu, cand_rss, base_rss, inner)
+                      cand_rss / base_rss, cand_cpu, base_cpu, cand_rss, base_rss, inner,
+                      tuple(cpu["cand"]), tuple(cpu["base"]))
 
 
 def cpu_ok(res, thresholds):
     """True if the candidate CPU time is within the relative threshold of the baseline."""
     return res.cand_cpu_median <= (1 + thresholds["cpu_rel_threshold"]) * res.base_cpu_median
+
+
+CPU_OK, CPU_REGRESSION, CPU_INCONCLUSIVE = "ok", "regression", "inconclusive"
+
+
+def benchmark_cpu_verdict(res, thresholds):
+    """CPU_OK, CPU_REGRESSION or CPU_INCONCLUSIVE from the samples of res.
+
+    A side's minimum is reproduced if its second-lowest sample does not exceed
+    it by more than cpu_min_spread. A regression if the baseline minimum is
+    reproduced and the candidate minimum, reproduced or not, exceeds it by more
+    than cpu_rel_threshold (the candidate minimum bounds its fast mode from
+    above). Otherwise inconclusive if either minimum is not reproduced, else OK.
+    """
+    def reproduced(samples):
+        lowest = sorted(samples)[:2]
+        return len(lowest) == 2 and lowest[1] <= (1 + thresholds["cpu_min_spread"]) * lowest[0]
+
+    base_min, cand_min = min(res.base_cpu_samples), min(res.cand_cpu_samples)
+    base_reproduced = reproduced(res.base_cpu_samples)
+    if base_reproduced and cand_min > (1 + thresholds["cpu_rel_threshold"]) * base_min:
+        return CPU_REGRESSION
+    if not (base_reproduced and reproduced(res.cand_cpu_samples)):
+        return CPU_INCONCLUSIVE
+    return CPU_OK
 
 
 def rss_allowed_increase_kb(base_rss_kb, thresholds):

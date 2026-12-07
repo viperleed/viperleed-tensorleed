@@ -26,6 +26,7 @@ from generate import (baseline_tree, make_expected, make_hand_cases, rfactor_inp
                       routine_values)
 from generate.baseline_tree import GeneratorError, check_baseline_tree
 from harness.cases import CASES_DIR, load_cases_from
+from harness.routine_blocks import summarize
 from unit.gitrepo import git
 
 
@@ -331,6 +332,31 @@ def test_routine_values_extra_array_in_one_flag_set_refused(tmp_path):
     build, run = _fake_driver(results)
     with pytest.raises(GeneratorError, match="differ"):
         routine_values.results_per_flag_set(build, run, [("c", "what", ["X"])], tmp_path)
+
+
+def test_routine_values_cases_may_depend_on_the_driver(tmp_path):
+    build, run = _fake_driver({flags: {"A": 1} for flags in routine_values.FLAG_SETS})
+    rows = routine_values.results_per_flag_set(
+        build, run, lambda run_, exe: [("c", "what", [exe])], tmp_path)
+    assert rows == [("c", "what", [routine_values.FLAG_SETS[0]], {"A": 1})]
+
+
+def test_routine_values_live_wildcard_lists_every_array():
+    entry = routine_values._case_entry("c", "what", ["X"], {"A": 1, "B": 2}, ("*",))
+    assert entry["expected"] == {}
+    assert entry["live"] == ["A", "B"]
+
+
+def test_summarize_collects_lines_outside_blocks_as_text():
+    stdout = " X =     0.1000E+01\nRA r4 2\n3f80000000000000\n   2  ITER IN SUBREF\n"
+    summary = summarize(stdout)
+    assert list(summary) == ["RA", "STDOUT"]
+    assert summary["STDOUT"]["n"] == 2
+    assert summary["STDOUT"]["head"] == [" X =     0.1000E+01", "   2  ITER IN SUBREF"]
+
+
+def test_summarize_without_text_lines_has_no_text_entry():
+    assert list(summarize("RA r4 1\n3f800000\n")) == ["RA"]
 
 
 @pytest.mark.parametrize("value, expected", [

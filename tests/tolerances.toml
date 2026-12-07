@@ -104,7 +104,8 @@ case_sample_cpu_s = 0.6   # ... and so that the samples of all runs of a case (C
 sizing_runs = 3           # baseline executions whose median CPU time sizes `inner` (executions per sample)
 min_sizing_cpu_s = 1e-3   # floor on that median, so that a run below timer resolution gives a finite inner
 max_inner = 500           # upper limit on inner
-benchmark_repetitions = 3 # samples per run in -m benchmark (large runs, no inner repetition)
+benchmark_repetitions = 8 # samples per side and run in -m benchmark (large runs, no inner repetition, ABBA order)
+cpu_min_spread = 0.10     # benchmark CPU: a side's minimum is reproduced if its second-lowest sample exceeds it by at most this
 
 [debug]
 min_rtol = 1e-3           # debug-build outputs are compared with rtol = max(rtol, min_rtol), a sanity check only

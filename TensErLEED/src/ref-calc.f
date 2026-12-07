@@ -57,6 +57,11 @@ C  modules of the setup routines
       USE composite_layer, ONLY: copy_subplane_positions,
      +                           composite_layer_matrices
 
+C  module of the layer stacking
+
+      USE layer_stacking, ONLY: layer_doubling, combine_bulk_layers,
+     +                          stack_layer
+
 C  include parameter statements for dimensions etc
 
       INCLUDE "PARAM"
@@ -183,12 +188,12 @@ C  STYPE : site type of layer type ILTYPE, subplane ISUB
 C  SUBPOS: 3D position of layer type ILTYPE, subplane ISUB
 C  TSLAB : 0: bulk calculation required, 1: no bulk calc. required
 C  ASA   : substrate interlayer vector (used in subas)
-C  TOPLAYB: layer type of top "bulk" layer (dblgas)
-C  BOTLAYB: layer type of bottom "bulk" layer (dblgas)
+C  TOPLAYB: layer type of top "bulk" layer (combine_bulk_layers)
+C  BOTLAYB: layer type of bottom "bulk" layer (combine_bulk_layers)
 C  ASBULK: Interlayer vector between top and bottom bulk layer. Reason: Bulk may
 C          be stacked of two different layers alternatingly. The vector between
 C          those two layers is ASBULK. The bulk is then composed of the resulting
-C          entity, repeatedly stacked using ASA (subras).
+C          entity, repeatedly stacked using ASA (layer_doubling).
 C  LTYPE : layer type of stacked layer no. ISTACK
 C          note reverse order: ISTACK = 1 is top layer, ISTACK = NSTACK ist
 C          lowest layer
@@ -492,7 +497,7 @@ C         method saves a considerable amount of time.
 
 C  dimensions for layer stacking
 
-C  subroutines dblgas & subras (for bulk)
+C  layer_doubling and combine_bulk_layers (for bulk)
 
 C  RAMP,TAPP,RAPM,TAMM,RBMP,TBPP,RBPM,TBMM:
 C  reflection and transmission matrices for bulk layers (RA later used
@@ -500,12 +505,12 @@ C  for DBG calls too) - nomenclature: R/T = reflection/transmission,
 C  A/B = top/bottom bulk layer, P/M = exit to +/- x, P/M: incidence
 C  from +/-x
 C  S1,S2,S3,S4,PP,XS,JNT: used as working spaces (intermediate storage)
-C       in subroutines DBLGAS,SUBRAS,DBGT and ADREF2T
+C       in layer_doubling, combine_bulk_layers, stack_layer and ADREF2T
 C  PIVOT : Added 2021-08-30. Pivot part of matrix factorization.
 C          Calculated by GET_TOPLAY_MULTSCATT and used in ADREF2T
 C  REBELO: reflection matrix of crystal below current layer
 C  REABOV: reflection matrix after current layer stacking step
-C  ASV  : current interlayer vector for DBGT and ADREF2T
+C  ASV  : current interlayer vector for stack_layer and ADREF2T
 C  EFSCAM,EFSCAP: storage arrays for effective scattering matrices of each
 C         stacked layer ISTACK - to be used later when retrieving the wave
 C         field inside the crystal for various incident beams
@@ -1229,10 +1234,10 @@ C*************************************************************
 
       IF (TSLAB.eq.0) THEN
 
-C  compute bulk reflection matrix using subras instead of subref for generality
+C  compute bulk reflection matrix using layer_doubling instead of subref for generality
 C  Since an alternating stacking sequence of two different layer types must be
 C  possible in bulk (e.g. hcp stacking sequence, ordered alloys), a call to
-C  DBLGAS is necessary before!)
+C  combine_bulk_layers is necessary before!)
 
         DO JBEAM = 1,MKNT
           DO IBEAM = 1,MKNT
@@ -1250,12 +1255,13 @@ C  DBLGAS is necessary before!)
           ENDDO
         ENDDO
 
-        CALL DBLGAS_MOD(RAMP,TAPP,RAPM,TAMM,RBMP,TBPP,RBPM,TBMM,ASBULK,
-     +                  NT,PQ,S1,S2,PP,JNT)
+        CALL combine_bulk_layers(RAMP, TAPP, RAPM, TAMM, RBMP, TBPP,
+     +                           RBPM, TBMM, ASBULK, NT, PQ, S1, S2, PP,
+     +                           JNT, EPT)
 
-        CALL SUBRAS_BLAS(RAMP, TAPP, RBPM, TBMM, NT,  ! There still may be room for optimization by doing doubling with matrix inversion rather than iteration
-     +                   S1, S2, S3, S4, RAPM, TAMM,  ! All used as working spaces only!
-     +                   PP, JNT, PQ, ASA)
+        CALL layer_doubling(RAMP, TAPP, RBPM, TBMM, NT,  ! There still may be room for optimization by doing doubling with matrix inversion rather than iteration
+     +                      S1, S2, S3, S4, RAPM, TAMM,  ! All used as working spaces only!
+     +                      PP, JNT, PQ, ASA, EPT, CTRL)
 
         DO JBEAM = 1,MKNT,1
           DO IBEAM = 1,MKNT,1
@@ -1300,9 +1306,9 @@ c          call OUTMAT(REABOV,REABOV,REABOV,REABOV,NOUT,NT)
           ASV(I) = LDIST(ISTACK,I)
         ENDDO
 
-        CALL DBGT_MOD(RAMP,TAPP,RAPM,TAMM,REBELO,REABOV,ASV,NT,        ! << optimize? TODO
-     +                PQ,EFSCAM(1,1,ISTACK),EFSCAP(1,1,ISTACK),
-     +                XS,PP,JNT)
+        CALL stack_layer(RAMP, TAPP, RAPM, TAMM, REBELO, REABOV, ASV,   ! << optimize? TODO
+     +                   NT, PQ, EFSCAM(:,:,ISTACK),
+     +                   EFSCAP(:,:,ISTACK), XS, PP, JNT, EPT)
 
 CTest
 c          write(6,*) "reflection matrix with layer ",ISTACK

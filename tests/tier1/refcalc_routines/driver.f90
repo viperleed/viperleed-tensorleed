@@ -2,8 +2,9 @@
 !! LXGENT, CPPP) and the sublattices (SLIND) of ref-calc, and those of its
 !! energy loop up to the layer diffraction matrices of a Bravais layer
 !! (TSCATF, BEAMS, SPHRM_MOD, BEAMS_YLM, FMAT, RSMF_SIMPLE), and the
-!! composite layer (SRTLAY and GHMAT; TAUMAT; RTINV_SIMPLE), on the inputs read
-!! from stdin and prints their results.
+!! composite layer (SRTLAY and GHMAT; TAUMAT; RTINV_SIMPLE), and the stacking
+!! of layers (SUBRAS_BLAS with TLRTA_BLAS; DBLGAS_MOD; DBGT_MOD), on the inputs
+!! read from stdin and prints their results.
 !!
 !! Output, one block per array: a header line "name kind count", then the
 !! values: kind r4 / r8 as the hex digits of the bit patterns (8 / 16 per
@@ -45,6 +46,17 @@
 !!            mnsub, 3), the number of different t-matrices in use, their
 !!            number for each sublayer, the t-matrices (mnsub, mlmax + 1),
 !!            then the beam list as for BEAMS (npun = 1, npu = 1, one energy)
+!!   SUBRAS, DBLGAS, DBGT: name, n mknt (the number of beams and the dimension
+!!            of the matrix buffers of ref-calc: matrices of n x n are packed
+!!            in the first n * n entries of buffers of mknt * mknt), for
+!!            SUBRAS liter and eps (as bits; the convergence parameters of
+!!            /MS/), e, vpi, ak2, ak3, the interlayer vector (3), pq(2, n),
+!!            and the complex n x n matrices column by column, in the order
+!!            of the arguments: SUBRAS ra ta rb tb; DBLGAS ramp tapp rapm tamm
+!!            rbmp tbpp rbpm tbmm; DBGT ra1 ta1 ra2 ta2 rb1. The output holds
+!!            every matrix argument after the call (whole buffers) and for
+!!            DBGT the results RAB, S1 and S2 as well; what SUBRAS writes to
+!!            stdout stays in it.
 !! generate/refcalc_routines_legacy_driver.f is the same driver for the
 !! legacy routines of the baseline.
 program refcalc_routines_driver
@@ -61,7 +73,9 @@ program refcalc_routines_driver
                              subplane_scattering, copy_subplane_positions, &
                              composite_layer_matrices
   use kinds, only: sp, dp
-  use leed_types, only: lattice, energy_point
+  use layer_stacking, only: layer_doubling, combine_bulk_layers, &
+                            stack_layer
+  use leed_types, only: lattice, energy_point, control
   implicit none
 
   ! dimensions of the legacy CAA and CLM as a function of LMAX
@@ -74,6 +88,8 @@ program refcalc_routines_driver
       529036]
   ! size of FAC of ref-calc.f for MLMAX = 18
   integer, parameter :: nfac = 4 * 18 + 3
+  !> Fill value of buffer entries that the routines must not touch.
+  complex(sp), parameter :: untouched = (7.0_sp, -7.0_sp)
 
   character(len=16) :: name
 
@@ -97,6 +113,8 @@ program refcalc_routines_driver
     call bravais_layer_case()
   case ('GHMAT', 'TAUMAT', 'RTINV')
     call composite_layer_case(trim(name))
+  case ('SUBRAS', 'DBLGAS', 'DBGT')
+    call layer_stacking_case(trim(name))
   case default
     error stop 'unknown routine'
   end select
@@ -704,6 +722,103 @@ contains
       call write_complex('CYLM', reshape(cylm, [nt * lmmax]))
     end select
   end subroutine composite_layer_case
+
+  !> Read a complex n x n matrix (column by column) into the first n * n
+  !! entries of the buffer m of mknt * mknt entries. The other entries hold a
+  !! sentinel, so that the routines show if they touch them.
+  subroutine load_matrix(m, n)
+    complex(sp), intent(out) :: m(:)
+    integer, intent(in) :: n
+    m = untouched
+    call read_complexes(m(1:n * n))
+  end subroutine load_matrix
+
+  !> layer_doubling, combine_bulk_layers, or stack_layer on matrices of n
+  !! beams packed in buffers of mknt * mknt entries. Prints every matrix
+  !! argument after the call.
+  subroutine layer_stacking_case(routine)
+    character(len=*), intent(in) :: routine
+    real(sp) :: e, ak2, ak3, vpi
+    type(control) :: ctrl
+    integer :: n, mknt
+    real(sp) :: as(3)
+    real(sp), allocatable :: pq(:, :), buffer(:)
+    integer, allocatable :: ipl(:)
+    complex(sp), allocatable :: m1(:), m2(:), m3(:), m4(:), m5(:), m6(:)
+    complex(sp), allocatable :: m7(:), m8(:), s1(:), s2(:), s3(:), s4(:)
+    complex(sp), allocatable :: s5(:), s6(:), pp(:, :), xs(:)
+
+    read(5, *) n, mknt
+    if (routine == 'SUBRAS') then
+      read(5, *) ctrl%liter
+      ctrl%eps = read_real()
+    end if
+    e = read_real()
+    vpi = read_real()
+    ak2 = read_real()
+    ak3 = read_real()
+    call read_reals(as)
+    allocate(pq(2, mknt), ipl(mknt), pp(mknt, 2), xs(mknt))
+    pq = 0.0_sp
+    allocate(buffer(2 * n))
+    call read_reals(buffer)
+    pq(:, 1:n) = reshape(buffer, [2, n])
+    allocate(m1(mknt * mknt), m2(mknt * mknt), m3(mknt * mknt), m4(mknt * mknt))
+    allocate(m5(mknt * mknt), m6(mknt * mknt), m7(mknt * mknt), m8(mknt * mknt))
+    allocate(s1(mknt * mknt), s2(mknt * mknt), s3(mknt * mknt), s4(mknt * mknt))
+    allocate(s5(mknt * mknt), s6(mknt * mknt))
+    s1 = untouched
+    s2 = s1
+    s3 = s1
+    s4 = s1
+    s5 = s1
+    s6 = s1
+    pp = (0.0_sp, 0.0_sp)
+    xs = (0.0_sp, 0.0_sp)
+    ipl = 0
+    call load_matrix(m1, n)
+    call load_matrix(m2, n)
+    call load_matrix(m3, n)
+    call load_matrix(m4, n)
+
+    select case (routine)
+    case ('SUBRAS')
+      call layer_doubling(m1, m2, m3, m4, n, s1, s2, s3, s4, s5, s6, pp, ipl, &
+                          pq, as, energy_point(e, [ak2, ak3], vpi), ctrl)
+      call write_complex('RA', m1)
+      call write_complex('TA', m2)
+      call write_complex('RB', m3)
+      call write_complex('TB', m4)
+    case ('DBLGAS')
+      call load_matrix(m5, n)
+      call load_matrix(m6, n)
+      call load_matrix(m7, n)
+      call load_matrix(m8, n)
+      call combine_bulk_layers(m1, m2, m3, m4, m5, m6, m7, m8, as, n, pq, s1, &
+                               s2, pp, ipl, energy_point(e, [ak2, ak3], vpi))
+      call write_complex('RAMP', m1)
+      call write_complex('TAPP', m2)
+      call write_complex('RAPM', m3)
+      call write_complex('TAMM', m4)
+      call write_complex('RBMP', m5)
+      call write_complex('TBPP', m6)
+      call write_complex('RBPM', m7)
+      call write_complex('TBMM', m8)
+    case default
+      call load_matrix(m5, n)
+      m6 = untouched
+      call stack_layer(m1, m2, m3, m4, m5, m6, as, n, pq, s1, s2, xs, pp, ipl, &
+                       energy_point(e, [ak2, ak3], vpi))
+      call write_complex('RA1', m1)
+      call write_complex('TA1', m2)
+      call write_complex('RA2', m3)
+      call write_complex('TA2', m4)
+      call write_complex('RB1', m5)
+      call write_complex('RAB', m6)
+      call write_complex('S1', s1)
+      call write_complex('S2', s2)
+    end select
+  end subroutine layer_stacking_case
 
   !> The Gaunt coefficients PPP as ref-calc.f computes them.
   subroutine gaunt_table(lmax, ppp)
