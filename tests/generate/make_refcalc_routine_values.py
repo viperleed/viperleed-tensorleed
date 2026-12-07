@@ -28,7 +28,8 @@ RTINV_SIMPLE (THMAT, TAUY_SIMPLE, MFOLT_SIMPLE; R/T top and bottom, TSTORE)
 on sublayer stacks of Ir(100)-(2x1)-O (three sublayers; coplanar sublayers
 in arrays for three; four sublayers with equal interplanar vectors, and with
 vectors that differ only in the third or only in the first (normal)
-component;
+component; with vectors that differ by just under and just over the
+tolerance 0.001 bohr of the equal-vector test;
 sublayers out of order along the normal; t-matrices scaled up so that the
 elimination of CXMTXT interchanges rows, also from the last row and among
 several candidates), at normal and oblique incidence,
@@ -504,6 +505,17 @@ _NORMAL_ONLY_LAYERS = [
                                   (3, 2.75, 2.7116, 1.3558)]},
     *_THICK_LAYERS[2:],
 ]
+# the thick layer with its last sublayer moved by 0.0004 and by 0.0006 Angstrom
+# (0.00076 and 0.00113 bohr) along the normal: the vector from the first
+# sublayer to it differs from the one from the second to the third by just
+# under and just over the 0.001 bohr of the equal-vector test of SRTLAY
+_NEAR_EQUAL_LAYERS, _NOT_QUITE_EQUAL_LAYERS = [
+    [*_THICK_LAYERS[:1],
+     {**_THICK_LAYERS[1], "subs": [*_THICK_LAYERS[1]["subs"][:3],
+                                   (3, 1.9174 + shift, 2.7116, 1.3558)]},
+     *_THICK_LAYERS[2:]]
+    for shift in (0.0004, 0.0006)
+]
 # a composite bulk layer of two coplanar sublayers (direct lattice sum only)
 _BULK_COPLANAR_LAYERS = [{"lay": 2, "subs": [(3, 0.0, 0.0, 0.0), (3, 0.0, 1.3558, 1.3558)]}]
 _IR_LATTICE = {"ideg": 2, "nl1": 2, "nl2": 1}
@@ -545,6 +557,16 @@ _COMPOSITE_SETUPS = [
      "oblique incidence",
      _IR, _NORMAL_ONLY_LAYERS, dict(layer=2, lmax=5, mlmax=5, mnsub=4, ev=100.0,
                                     angles=(10.0, 20.0), mode="O", **_IR_LATTICE)),
+    ("ir100_thick_near_equal_vectors", "the same four sublayers with the last one moved "
+     "0.0004 Angstrom along the normal: two interplanar vectors differ by 0.00076 bohr, "
+     "just under the tolerance of the equal-vector test (NGEQ), oblique incidence",
+     _IR, _NEAR_EQUAL_LAYERS, dict(layer=2, lmax=5, mlmax=5, mnsub=4, ev=100.0,
+                                   angles=(10.0, 20.0), mode="O", **_IR_LATTICE)),
+    ("ir100_thick_not_quite_equal_vectors", "the same with the last sublayer moved "
+     "0.0006 Angstrom: the vectors differ by 0.00113 bohr, just over the tolerance "
+     "(no copy), oblique incidence",
+     _IR, _NOT_QUITE_EQUAL_LAYERS, dict(layer=2, lmax=5, mlmax=5, mnsub=4, ev=100.0,
+                                        angles=(10.0, 20.0), mode="O", **_IR_LATTICE)),
     ("ir100_strong_scatterers", "the top layer with t-matrices 20 times as large "
      "(not physical: the pivot search of the elimination in CXMTXT interchanges rows), "
      "oblique incidence",
@@ -691,6 +713,10 @@ def _check_composite_cases():
         ("thick_normal_only_vectors",
          all(n == "0" for n in heads("thick_normal_only_vectors", "NGEQ"))
          and _differ_only_in(0, heads("thick_normal_only_vectors", "POSS"))),
+        ("thick_near_equal_vectors",
+         any(n != "0" for n in heads("thick_near_equal_vectors", "NGEQ"))),
+        ("thick_not_quite_equal_vectors",
+         all(n == "0" for n in heads("thick_not_quite_equal_vectors", "NGEQ"))),
         ("unsorted_oblique", heads("unsorted_oblique", "NORD") != ["1", "2", "3"]),
         ("coplanar", heads("coplanar", "DRL")[0] == "00000000"),
         ]
