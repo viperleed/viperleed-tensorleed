@@ -142,8 +142,8 @@ Column "I/O" marks routines that read or write files; their I/O moves to
 | `CXMTXT` | `lib.tleed.f` | `composite_layer` | 5, done | `solve_pivoted` (private); the real-modulus pivot search and its elimination threshold `1.0E-10` are kept; only the solve path (`INOPT = -1`) that `TAUMAT` uses is ported: the inverse and determinant options and the singularity threshold, which only set the determinant mark, are dropped |
 | `XMT` | `lib.tleed.f` | `composite_layer` | 5, done | `multiple_scattering_matrix` (private) |
 | `DBLGAS_MOD` | `lib.tleed.f` | `layer_stacking` | 6 | |
-| `SUBRAS_BLAS` | `lib.tleed.f` | `layer_stacking` | 6 | messages on stdout |
-| `TLRTA_BLAS` | `lib.tleed.f` | `layer_stacking` | 6 | |
+| `SUBRAS_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `layer_doubling`; takes an `energy_point` and the `control` type (`/MS/`: `EPS`, `LITER`); the propagators come from the private `plane_wave_propagators`, which `DBGT_MOD` and `DBLGAS_MOD` will share; the `LITER` check before the convergence check, the stop, and the messages on stdout are kept |
+| `TLRTA_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `doubling_step` (private) |
 | `DBGT_MOD` | `lib.tleed.f` | `layer_stacking` | 6 | |
 | `DECIDE` | `lib.tleed.f` | `beam_selection` | 7 | sets the k-parallel of blank COMMON; message on stdout |
 | `GET_TOPLAY_PROPAGATORS` | `lib.tleed.f` | `surface_amplitudes` | 7 | |

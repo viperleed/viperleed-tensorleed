@@ -57,6 +57,10 @@ C  modules of the setup routines
       USE composite_layer, ONLY: copy_subplane_positions,
      +                           composite_layer_matrices
 
+C  module of the layer stacking
+
+      USE layer_stacking, ONLY: layer_doubling
+
 C  include parameter statements for dimensions etc
 
       INCLUDE "PARAM"
@@ -1253,9 +1257,9 @@ C  DBLGAS is necessary before!)
         CALL DBLGAS_MOD(RAMP,TAPP,RAPM,TAMM,RBMP,TBPP,RBPM,TBMM,ASBULK,
      +                  NT,PQ,S1,S2,PP,JNT)
 
-        CALL SUBRAS_BLAS(RAMP, TAPP, RBPM, TBMM, NT,  ! There still may be room for optimization by doing doubling with matrix inversion rather than iteration
-     +                   S1, S2, S3, S4, RAPM, TAMM,  ! All used as working spaces only!
-     +                   PP, JNT, PQ, ASA)
+        CALL layer_doubling(RAMP, TAPP, RBPM, TBMM, NT,  ! There still may be room for optimization by doing doubling with matrix inversion rather than iteration
+     +                      S1, S2, S3, S4, RAPM, TAMM,  ! All used as working spaces only!
+     +                      PP, JNT, PQ, ASA, EPT, CTRL)
 
         DO JBEAM = 1,MKNT,1
           DO IBEAM = 1,MKNT,1

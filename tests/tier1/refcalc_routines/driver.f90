@@ -73,7 +73,8 @@ program refcalc_routines_driver
                              subplane_scattering, copy_subplane_positions, &
                              composite_layer_matrices
   use kinds, only: sp, dp
-  use leed_types, only: lattice, energy_point
+  use layer_stacking, only: layer_doubling
+  use leed_types, only: lattice, energy_point, control
   implicit none
 
   ! dimensions of the legacy CAA and CLM as a function of LMAX
@@ -729,22 +730,12 @@ contains
     call read_complexes(m(1:n * n))
   end subroutine load_matrix
 
-  !> SUBRAS_BLAS (with TLRTA_BLAS), DBLGAS_MOD, or DBGT_MOD on matrices of n
-  !! beams packed in buffers of mknt * mknt entries, with the COMMON blocks of
-  !! ref-calc.f. Prints every matrix argument after the call.
+  !> layer_doubling, DBLGAS_MOD, or DBGT_MOD on matrices of n beams packed in
+  !! buffers of mknt * mknt entries, with the COMMON block of ref-calc.f for
+  !! the legacy routines. Prints every matrix argument after the call.
   subroutine layer_stacking_case(routine)
     character(len=*), intent(in) :: routine
     interface
-      subroutine subras_blas(ra, ta, rb, tb, n, s1, s2, s3, s4, s5, s6, pp, &
-                             inv_pivot, pq, as)
-        import :: sp
-        integer, intent(in) :: n
-        complex(sp), intent(inout) :: ra(n, n), ta(n, n), rb(n, n), tb(n, n)
-        complex(sp), intent(inout) :: s1(n, n), s2(n, n), s3(n, n), s4(n, n)
-        complex(sp), intent(inout) :: s5(n, n), s6(n, n), pp(n, 2)
-        integer, intent(inout) :: inv_pivot(n)
-        real(sp), intent(in) :: pq(2, n), as(3)
-      end subroutine subras_blas
       subroutine dblgas_mod(ramp, tapp, rapm, tamm, rbmp, tbpp, rbpm, tbmm, &
                             asd, n, pq, s1, s2, pp, ipl)
         import :: sp
@@ -768,9 +759,7 @@ contains
     end interface
     real(sp) :: e, ak2, ak3, vpi
     common e, ak2, ak3, vpi
-    integer :: lmaxc, liter
-    real(sp) :: eps
-    common /ms/ lmaxc, eps, liter
+    type(control) :: ctrl
     integer :: n, mknt
     real(sp) :: as(3)
     real(sp), allocatable :: pq(:, :), buffer(:)
@@ -781,14 +770,13 @@ contains
 
     read(5, *) n, mknt
     if (routine == 'SUBRAS') then
-      read(5, *) liter
-      eps = read_real()
+      read(5, *) ctrl%liter
+      ctrl%eps = read_real()
     end if
     e = read_real()
     vpi = read_real()
     ak2 = read_real()
     ak3 = read_real()
-    lmaxc = 0
     call read_reals(as)
     allocate(pq(2, mknt), ipl(mknt), pp(mknt, 2), xs(mknt))
     pq = 0.0_sp
@@ -815,7 +803,8 @@ contains
 
     select case (routine)
     case ('SUBRAS')
-      call subras_blas(m1, m2, m3, m4, n, s1, s2, s3, s4, s5, s6, pp, ipl, pq, as)
+      call layer_doubling(m1, m2, m3, m4, n, s1, s2, s3, s4, s5, s6, pp, ipl, &
+                          pq, as, energy_point(e, [ak2, ak3], vpi), ctrl)
       call write_complex('RA', m1)
       call write_complex('TA', m2)
       call write_complex('RB', m3)
