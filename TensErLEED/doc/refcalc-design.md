@@ -33,7 +33,7 @@ below and switches the driver's calls over to them.
 | 8 | Remove the remaining COMMON blocks and `PARAM`; arrays sized from the input, per energy where it saves memory (number of beams in use, LMAX); driver in free form |
 | 9 | viperleed: for TensErLEED >= 3.0.0, no `PARAM` and no run-time compilation of `ref-calc`; writes the input-only sizes of section 5 into the input |
 
-Stages 1 to 5 are done: `READIN` and `READGEO` live in `leed_input` as
+Stages 1 to 6 are done: `READIN` and `READGEO` live in `leed_input` as
 `read_input` and `read_geometry`, their stdout echo in `leed_output`, and
 the driver copies what they return into its COMMON blocks and
 `PARAM`-sized arrays for the routines still in `lib.tleed.f`. The
@@ -64,6 +64,16 @@ routines as private procedures. `/MPT/` and `/MFB/` are gone: their members
 are arguments. `beams_ylm` also serves `composite_layer_matrices` and the
 driver's call before `FINAL1`, so the legacy `BEAMS_YLM` and `SPHRM_MOD`
 left `lib/lib.tleed.f`. The same tests cover them.
+
+Stage 6 puts the bulk and the layer stacking into `layer_stacking`:
+`layer_doubling` (`SUBRAS_BLAS`, with `doubling_step`, `TLRTA_BLAS`, as a
+private helper), `combine_bulk_layers` (`DBLGAS_MOD`) and `stack_layer`
+(`DBGT_MOD`); the plane-wave propagators of the three come from one
+private procedure. They take an `energy_point`, and `layer_doubling` the
+`control` type for `EPS` and `LITER`; the matrices stay packed buffers
+(section 4.2). The routine tests of
+`tests/tier1/test_refcalc_routines.py` cover them. No routine left in
+`lib/lib.tleed.f` calls a ported one.
 
 ## 2. Target files and modules
 
@@ -142,7 +152,7 @@ Column "I/O" marks routines that read or write files; their I/O moves to
 | `CXMTXT` | `lib.tleed.f` | `composite_layer` | 5, done | `solve_pivoted` (private); the real-modulus pivot search and its elimination threshold `1.0E-10` are kept; only the solve path (`INOPT = -1`) that `TAUMAT` uses is ported: the inverse and determinant options and the singularity threshold, which only set the determinant mark, are dropped |
 | `XMT` | `lib.tleed.f` | `composite_layer` | 5, done | `multiple_scattering_matrix` (private) |
 | `DBLGAS_MOD` | `lib.tleed.f` | `layer_stacking` | 6, done | `combine_bulk_layers`; takes an `energy_point`; the propagators come from `plane_wave_propagators`; `RAPM`, `TAMM`, `RBMP` and `TBPP` stay multiplied by the propagators in place and `TAPP`, `TBMM` overwritten, as in the legacy routine (`LEED` never reads `RBMP` and `TBPP` after the call, and uses `RAPM` and `TAMM` only as working space of `layer_doubling`) |
-| `SUBRAS_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `layer_doubling`; takes an `energy_point` and the `control` type (`/MS/`: `EPS`, `LITER`); the propagators come from the private `plane_wave_propagators`, which `DBGT_MOD` and `DBLGAS_MOD` will share; the `LITER` check before the convergence check, the stop, and the messages on stdout are kept |
+| `SUBRAS_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `layer_doubling`; takes an `energy_point` and the `control` type (`/MS/`: `EPS`, `LITER`); the propagators come from the private `plane_wave_propagators`, which `DBGT_MOD` and `DBLGAS_MOD` share; the `LITER` check before the convergence check, the stop, and the messages on stdout are kept |
 | `TLRTA_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `doubling_step` (private) |
 | `DBGT_MOD` | `lib.tleed.f` | `layer_stacking` | 6, done | `stack_layer`; takes an `energy_point`; the propagators come from `plane_wave_propagators`; the explicit triple loops stay loops (the `CGEMV`/`CGEMM` replacements the legacy comments suggest change bits); `S1`, `S2` are the explicit sections `efscam(:,:,istack)`, `efscap(:,:,istack)`; `TA1` stays overwritten (`LEED` reloads `TAPP` before the next use) |
 | `DECIDE` | `lib.tleed.f` | `beam_selection` | 7 | sets the k-parallel of blank COMMON; message on stdout |
@@ -245,7 +255,8 @@ Hazards of each block:
   `RG(2,MNSUB,MKNT)`, and passes them to dummies declared with `NT`, the
   number of beams in use at the current energy (`BEAMS`), e.g.
   `RA(NT,NT)` in `RSMF_SIMPLE`, `R_TOP(NT,NT)` and `CYLM(NT,LMMAX)` in
-  `RTINV_SIMPLE`, `RAMP(N,N)` in `DBLGAS_MOD` and `DBGT_MOD`. For
+  `RTINV_SIMPLE`, `RAMP(N,N)` in `DBLGAS_MOD` and `DBGT_MOD` (`combine_bulk_layers` and
+  `stack_layer` take the same buffers as dummies `(n,n)`). For
   `NT < MKNT` the callee's matrix is packed into the first `NT*NT`
   elements, and the driver's element `(I,J)` is not the callee's. The
   driver copies these matrices to and from the per-layer stores
@@ -279,7 +290,9 @@ Hazards of each block:
   - `EFSCAM`, `EFSCAP(MKNT,MKNT,MNSTACK)`: `LEED` passes
     `EFSCAM(1,1,ISTACK)` and `EFSCAP(1,1,ISTACK)` to `DBGT_MOD` (`S1(N,N)`,
     `S2(N,N)`) and to `MULTAMP_OPT` (`MATRIX(N,N)`): one stack slice,
-    packed with leading dimension `NT`.
+    packed with leading dimension `NT`. `stack_layer` takes the explicit
+    sections `efscam(:,:,istack)` and `efscap(:,:,istack)`; only
+    `MULTAMP_OPT` is still passed the element.
   - `PQ(2,NT)`: `RTINV_SIMPLE` passes `PQ(1,1+NA)` to `GHMAT`, which
     declares `PQ(2)`: the k-parallel offset of the first beam of the
     current beam set.
