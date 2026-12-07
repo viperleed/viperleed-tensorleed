@@ -15,7 +15,7 @@ module layer_stacking
 
   private
 
-  public :: layer_doubling
+  public :: layer_doubling, combine_bulk_layers
 
 contains
 
@@ -248,6 +248,131 @@ contains
       end do
     end do
   end subroutine doubling_step
+
+  !> Reflection and transmission matrices of a pair of different layers
+  !! (legacy DBLGAS_MOD), the first of which is nearer the surface, for
+  !! incidence from either side. Used to combine the two layers of a bulk
+  !! unit before layer_doubling.
+  !!
+  !! The matrices of both layers are named by layer (a first, b second),
+  !! then by the direction of the incident and of the outgoing beams: p is
+  !! towards the solid and m away from it. Several are used up: rapm, tamm,
+  !! rbmp and tbpp are multiplied by the propagators in place, and tapp and
+  !! tbmm are overwritten with intermediate results.
+  subroutine combine_bulk_layers(ramp, tapp, rapm, tamm, rbmp, tbpp, rbpm, &
+                                 tbmm, vector, n, pq, s1, s2, pp, inv_pivot, &
+                                 point)
+    !> Number of beams.
+    integer, intent(in) :: n
+    !> Reflection and transmission of the first layer for incidence from
+    !! its side (towards the solid); overwritten by those of the pair.
+    complex(sp), intent(inout) :: ramp(n, n), tapp(n, n)
+    !> The same for incidence from the side of the second layer (away from
+    !! the solid). Overwritten.
+    complex(sp), intent(inout) :: rapm(n, n), tamm(n, n)
+    !> Reflection and transmission of the second layer for incidence from
+    !! the side of the first layer (away from the solid). Overwritten.
+    complex(sp), intent(inout) :: rbmp(n, n), tbpp(n, n)
+    !> The same for incidence from its own side (towards the solid);
+    !! overwritten by those of the pair.
+    complex(sp), intent(inout) :: rbpm(n, n), tbmm(n, n)
+    !> Interlayer vector from the first to the second layer.
+    real(sp), intent(in) :: vector(3)
+    !> The beams in atomic units.
+    real(sp), intent(in) :: pq(2, n)
+    !> Working space.
+    complex(sp), intent(inout) :: s1(n, n), s2(n, n)
+    !> Plane-wave propagators; calculated here.
+    complex(sp), intent(out) :: pp(n, 2)
+    !> Working space: pivot indices.
+    integer, intent(inout) :: inv_pivot(n)
+    !> Energy and parallel momentum of the incident beam.
+    type(energy_point), intent(in) :: point
+
+    complex(sp), parameter :: c_zero = (0.0_sp, 0.0_sp)
+    complex(sp), parameter :: c_one = (1.0_sp, 0.0_sp)
+    complex(sp), parameter :: c_m_one = (-1.0_sp, 0.0_sp)
+    complex(sp) :: p_up, p_down
+    integer :: i, j, k, info
+
+    call plane_wave_propagators(point, pq, vector, n, pp)
+
+    ! Include in rapm, rbmp, tamm and tbpp the propagation of the incoming
+    ! beam j from the other layer.
+    do j = 1, n
+      p_up = pp(j, 2)
+      p_down = pp(j, 1)
+      do i = 1, n
+        rapm(i, j) = rapm(i, j) * p_up
+        rbmp(i, j) = rbmp(i, j) * p_down
+        tamm(i, j) = tamm(i, j) * p_up
+        tbpp(i, j) = tbpp(i, j) * p_down
+      end do
+    end do
+
+    ! Multiple-scattering matrix s1 for incidence from above, s1 = Id - X
+    ! since (Id - X)**-1 = sum_k X**k, with single-pass scattering
+    ! X(i, j) = sum_k rapm(i, k) rbmp(k, j): beam j right below the top
+    ! layer scattered at the bottom, propagated up, scattered at the top.
+    call cgemm('N', 'N', n, n, n, c_m_one, rapm, n, rbmp, n, c_zero, s1, n)
+    do i = 1, n
+      s1(i, i) = c_one + s1(i, i)
+    end do
+
+    ! LU decomposition of s1.
+    call cgetrf(n, n, s1, n, inv_pivot, info)
+
+    ! tapp(i, j): beam j from above, transmitted through the top layer and
+    ! multiple-scattered into i, right below the top layer, propagating
+    ! down.
+    call cgetrs('N', n, n, s1, n, inv_pivot, tapp, n, info)
+
+    ! Total reflection from above: (1) propagate-reflect at the bottom layer
+    ! the transmitted beam, into s1(i, j).
+    call cgemm('N', 'N', n, n, n, c_one, rbmp, n, tapp, n, c_zero, s1, n)
+
+    ! (2) Propagate-transmit it at the top layer, and add the specular
+    ! reflection ramp(i, j); the whole goes into ramp.
+    call cgemm('N', 'N', n, n, n, c_one, tamm, n, s1, n, c_one, ramp, n)
+
+    ! Total transmission from above through both layers, into s1: it is
+    ! copied to tapp at the end, as the zero coefficient of beta would
+    ! clear tapp before it is used.
+    call cgemm('N', 'N', n, n, n, c_one, tbpp, n, tapp, n, c_zero, s1, n)
+
+    ! Multiple-scattering matrix s2 for incidence from below, with
+    ! single-pass scattering X(i, j) = sum_k rbmp(i, k) rapm(k, j).
+    call cgemm('N', 'N', n, n, n, c_m_one, rbmp, n, rapm, n, c_zero, s2, n)
+    do i = 1, n
+      s2(i, i) = c_one + s2(i, i)
+    end do
+
+    ! LU decomposition of s2.
+    call cgetrf(n, n, s2, n, inv_pivot, info)
+
+    ! tbmm(i, j): beam j from below, transmitted through the bottom layer
+    ! and multiple-scattered into i, right above the bottom layer,
+    ! propagating up.
+    call cgetrs('N', n, n, s2, n, inv_pivot, tbmm, n, info)
+
+    ! Total reflection from below: (1) propagate-reflect at the top layer
+    ! the transmitted beam, into s2(i, j).
+    call cgemm('N', 'N', n, n, n, c_one, rapm, n, tbmm, n, c_zero, s2, n)
+
+    ! (2) Propagate-transmit it at the bottom layer, and add the specular
+    ! reflection rbpm(i, j); the whole goes into rbpm.
+    call cgemm('N', 'N', n, n, n, c_one, tbpp, n, s2, n, c_one, rbpm, n)
+
+    ! Total transmission from below through both layers, into s2.
+    call cgemm('N', 'N', n, n, n, c_one, tamm, n, tbmm, n, c_zero, s2, n)
+
+    do k = 1, n
+      do j = 1, n
+        tapp(j, k) = s1(j, k)
+        tbmm(j, k) = s2(j, k)
+      end do
+    end do
+  end subroutine combine_bulk_layers
 
   !> The plane-wave propagators over an interlayer vector, for every beam:
   !! pp(i, 1) towards the solid, pp(i, 2) away from it. Shared by the

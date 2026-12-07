@@ -141,7 +141,7 @@ Column "I/O" marks routines that read or write files; their I/O moves to
 | `SRTLAY` | `lib.tleed.f` | `composite_layer` | 5, done | `sort_subplanes`; called by `composite_layer_matrices` before `interplanar_propagators` |
 | `CXMTXT` | `lib.tleed.f` | `composite_layer` | 5, done | `solve_pivoted` (private); the real-modulus pivot search and its elimination threshold `1.0E-10` are kept; only the solve path (`INOPT = -1`) that `TAUMAT` uses is ported: the inverse and determinant options and the singularity threshold, which only set the determinant mark, are dropped |
 | `XMT` | `lib.tleed.f` | `composite_layer` | 5, done | `multiple_scattering_matrix` (private) |
-| `DBLGAS_MOD` | `lib.tleed.f` | `layer_stacking` | 6 | |
+| `DBLGAS_MOD` | `lib.tleed.f` | `layer_stacking` | 6, done | `combine_bulk_layers`; takes an `energy_point`; the propagators come from `plane_wave_propagators`; `RAPM`, `TAMM`, `RBMP` and `TBPP` stay multiplied by the propagators in place and `TAPP`, `TBMM` overwritten, as in the legacy routine (`LEED` never reads `RBMP` and `TBPP` after the call, and uses `RAPM` and `TAMM` only as working space of `layer_doubling`) |
 | `SUBRAS_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `layer_doubling`; takes an `energy_point` and the `control` type (`/MS/`: `EPS`, `LITER`); the propagators come from the private `plane_wave_propagators`, which `DBGT_MOD` and `DBLGAS_MOD` will share; the `LITER` check before the convergence check, the stop, and the messages on stdout are kept |
 | `TLRTA_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `doubling_step` (private) |
 | `DBGT_MOD` | `lib.tleed.f` | `layer_stacking` | 6 | |

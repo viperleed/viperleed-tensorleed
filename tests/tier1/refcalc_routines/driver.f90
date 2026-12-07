@@ -73,7 +73,7 @@ program refcalc_routines_driver
                              subplane_scattering, copy_subplane_positions, &
                              composite_layer_matrices
   use kinds, only: sp, dp
-  use layer_stacking, only: layer_doubling
+  use layer_stacking, only: layer_doubling, combine_bulk_layers
   use leed_types, only: lattice, energy_point, control
   implicit none
 
@@ -730,22 +730,12 @@ contains
     call read_complexes(m(1:n * n))
   end subroutine load_matrix
 
-  !> layer_doubling, DBLGAS_MOD, or DBGT_MOD on matrices of n beams packed in
+  !> layer_doubling, combine_bulk_layers, or DBGT_MOD on matrices of n beams packed in
   !! buffers of mknt * mknt entries, with the COMMON block of ref-calc.f for
   !! the legacy routines. Prints every matrix argument after the call.
   subroutine layer_stacking_case(routine)
     character(len=*), intent(in) :: routine
     interface
-      subroutine dblgas_mod(ramp, tapp, rapm, tamm, rbmp, tbpp, rbpm, tbmm, &
-                            asd, n, pq, s1, s2, pp, ipl)
-        import :: sp
-        integer, intent(in) :: n
-        complex(sp), intent(inout) :: ramp(n, n), tapp(n, n), rapm(n, n), tamm(n, n)
-        complex(sp), intent(inout) :: rbmp(n, n), tbpp(n, n), rbpm(n, n), tbmm(n, n)
-        complex(sp), intent(inout) :: s1(n, n), s2(n, n), pp(n, 2)
-        integer, intent(inout) :: ipl(n)
-        real(sp), intent(in) :: pq(2, n), asd(3)
-      end subroutine dblgas_mod
       subroutine dbgt_mod(ra1, ta1, ra2, ta2, rb1, rab, asd, n, pq, s1, s2, xs, &
                           pp, ipl)
         import :: sp
@@ -814,7 +804,8 @@ contains
       call load_matrix(m6, n)
       call load_matrix(m7, n)
       call load_matrix(m8, n)
-      call dblgas_mod(m1, m2, m3, m4, m5, m6, m7, m8, as, n, pq, s1, s2, pp, ipl)
+      call combine_bulk_layers(m1, m2, m3, m4, m5, m6, m7, m8, as, n, pq, s1, &
+                               s2, pp, ipl, energy_point(e, [ak2, ak3], vpi))
       call write_complex('RAMP', m1)
       call write_complex('TAPP', m2)
       call write_complex('RAPM', m3)

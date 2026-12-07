@@ -59,7 +59,7 @@ C  modules of the setup routines
 
 C  module of the layer stacking
 
-      USE layer_stacking, ONLY: layer_doubling
+      USE layer_stacking, ONLY: layer_doubling, combine_bulk_layers
 
 C  include parameter statements for dimensions etc
 
@@ -1254,8 +1254,9 @@ C  DBLGAS is necessary before!)
           ENDDO
         ENDDO
 
-        CALL DBLGAS_MOD(RAMP,TAPP,RAPM,TAMM,RBMP,TBPP,RBPM,TBMM,ASBULK,
-     +                  NT,PQ,S1,S2,PP,JNT)
+        CALL combine_bulk_layers(RAMP, TAPP, RAPM, TAMM, RBMP, TBPP,
+     +                           RBPM, TBMM, ASBULK, NT, PQ, S1, S2, PP,
+     +                           JNT, EPT)
 
         CALL layer_doubling(RAMP, TAPP, RBPM, TBMM, NT,  ! There still may be room for optimization by doing doubling with matrix inversion rather than iteration
      +                      S1, S2, S3, S4, RAPM, TAMM,  ! All used as working spaces only!
