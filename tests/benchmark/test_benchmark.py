@@ -103,10 +103,16 @@ def test_benchmark_repetitions_from_config(reps, mocker):
     compare.assert_called_once_with(case, run, "cand", "base", reps, "w", benchmark=True)
 
 
-def _decision(mocker, base, cand):
-    """Run test_benchmark_performance with compare_performance returning the given samples."""
+def _decision(mocker, base, cand, rss=(1, 1), **perf_overrides):
+    """Run test_benchmark_performance with compare_performance returning the given samples.
+
+    rss is (candidate, baseline) peak RSS in kB; perf_overrides replace [perf] keys.
+    """
     mocker.patch.object(perf, "compare_performance",
-                        return_value=perf.PerfResult(1, 1, 1, 1, 1, 1, 1, tuple(cand), tuple(base)))
+                        return_value=perf.PerfResult(1, 1, 1, 1, *rss, 1, tuple(cand), tuple(base)))
+    if perf_overrides:
+        th = {**load_tolerances()["perf"], **perf_overrides}
+        mocker.patch.dict(globals(), {"load_tolerances": lambda: {"perf": th}})
     case, run = PARAMS[0].values
     test_benchmark_performance(case, run, "cand", "base", "w", lambda c, r: (c, r))
 
@@ -135,3 +141,37 @@ def test_benchmark_performance_fails_on_a_slower_candidate(mocker):
 def test_benchmark_performance_passes_on_equal_samples(mocker):
     """Equal reproduced minima pass the test."""
     _decision(mocker, [1.0] * 4, [1.0] * 4)
+
+
+@pytest.mark.tier1
+@pytest.mark.parametrize("factor, slower_by, fails", [(3, 2, False), (0.5, 0.75, True)],
+                         ids=["wider_threshold_passes", "narrower_threshold_fails"])
+def test_benchmark_performance_uses_the_configured_threshold(mocker, factor, slower_by, fails):
+    """The decision follows a cpu_rel_threshold other than the default in both directions.
+
+    The candidate is slower_by times the default threshold; the threshold is
+    factor times the default, so a hard-coded default flips the outcome.
+    """
+    default = load_tolerances()["perf"]["cpu_rel_threshold"]
+    cand = [1 + slower_by * default] * 4
+    if not fails:
+        _decision(mocker, [1.0] * 4, cand, cpu_rel_threshold=factor * default)
+        return
+    with pytest.raises((AssertionError, pytest.skip.Exception)) as exc:
+        _decision(mocker, [1.0] * 4, cand, cpu_rel_threshold=factor * default)
+    assert exc.type is AssertionError
+
+
+@pytest.mark.tier1
+def test_benchmark_performance_fails_on_rss_with_inconclusive_cpu(mocker):
+    """An RSS regression fails the test even when the CPU verdict is inconclusive."""
+    th = load_tolerances()["perf"]
+    assert perf.benchmark_cpu_verdict(  # the samples below are inconclusive on their own
+        perf.PerfResult(1, 1, 1, 1, 1, 1, 1, (1.0, 3.0, 3.0, 3.0), (1.0,) * 4),
+        th) == perf.CPU_INCONCLUSIVE
+    base_rss = 1000
+    cand_rss = base_rss + 2 * perf.rss_allowed_increase_kb(base_rss, th)
+    with pytest.raises((AssertionError, pytest.skip.Exception)) as exc:
+        _decision(mocker, [1.0] * 4, [1.0, 3.0, 3.0, 3.0], rss=(cand_rss, base_rss))
+    assert exc.type is AssertionError
+    assert "RSS" in str(exc.value)
