@@ -4,7 +4,10 @@ C  and those of the energy loop up to the layer diffraction matrices of
 C  a Bravais layer (TSCATF, BEAMS, SPHRM_MOD, BEAMS_YLM, FMAT, RSMF_SIMPLE),
 C  the composite layer (SRTLAY and GHMAT; TAUMAT; RTINV_SIMPLE), and the
 C  stacking of layers (SUBRAS_BLAS with TLRTA_BLAS; DBLGAS_MOD; DBGT_MOD),
-C  on the inputs read from stdin and prints their results. Same protocol as
+C  the top layer (GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT, ADREF2T,
+C  MULTAMP_OPT), the tensor amplitudes (FINAL1 with ZGE and ZTU;
+C  FINALOV), DECIDE, the intensities of RINT_SIMPLE and the beam search
+C  of OUTXIST, on the inputs read from stdin and prints their results. Same protocol as
 C  tier1/refcalc_routines/driver.f90 (see there).
       MODULE LEGHLP
       IMPLICIT NONE
@@ -96,6 +99,20 @@ C  FMAT with the cutoff distance of ref-calc.f
       ELSE IF (NAME.EQ.'SUBRAS' .OR. NAME.EQ.'DBLGAS' .OR.
      +         NAME.EQ.'DBGT') THEN
         CALL STDRV(NAME)
+      ELSE IF (NAME.EQ.'TOPPROP' .OR. NAME.EQ.'TOPLAY') THEN
+        CALL TPDRV(NAME)
+      ELSE IF (NAME.EQ.'MULTAMP') THEN
+        CALL MADRV
+      ELSE IF (NAME.EQ.'FINAL1') THEN
+        CALL F1DRV
+      ELSE IF (NAME.EQ.'FINALOV') THEN
+        CALL FODRV
+      ELSE IF (NAME.EQ.'DECIDE') THEN
+        CALL DCDRV
+      ELSE IF (NAME.EQ.'RINT') THEN
+        CALL RIDRV
+      ELSE IF (NAME.EQ.'OUTXIST') THEN
+        CALL OXDRV
       ELSE
         STOP 'unknown routine'
       ENDIF
@@ -977,4 +994,279 @@ C  to stdout stays in the output as it is.
         CALL WRC('S1', S1, MKNT*MKNT)
         CALL WRC('S2', S2, MKNT*MKNT)
       ENDIF
+      END
+
+      SUBROUTINE TPDRV(NAME)
+C  GET_TOPLAY_PROPAGATORS alone (TOPPROP), or chained with
+C  GET_TOPLAY_MULTSCATT and ADREF2T as in ref-calc.f (TOPLAY), for N
+C  beams in buffers for MKNT. ADREF2T runs once for each IIN, with XI
+C  refilled from the input before each call.
+      IMPLICIT NONE
+      CHARACTER*16, INTENT(IN) :: NAME
+      CHARACTER*16 LABEL
+      REAL RDR1
+      INTEGER N, MKNT, NCALLS, K
+      REAL E, AK2, AK3, ASE, VPIS, VPIO, VV, AS(3)
+      COMMON E, AK2, AK3
+      COMMON /ADS/ ASE, VPIS, VPIO, VV
+      INTEGER, ALLOCATABLE :: IIN(:), IPL(:)
+      REAL, ALLOCATABLE :: PQ(:,:)
+      COMPLEX, ALLOCATABLE :: WK(:), RAM(:), RB(:), RA(:), TA(:)
+      COMPLEX, ALLOCATABLE :: TAM(:), S1(:), XI0(:), XI(:)
+      COMPLEX, ALLOCATABLE :: AMP0(:), AMP1(:), AMP2(:)
+
+      READ(5,*) N, MKNT
+      NCALLS = 0
+      IF (NAME.EQ.'TOPLAY') READ(5,*) NCALLS
+      ALLOCATE(IIN(NCALLS))
+      IF (NCALLS.GT.0) READ(5,*) IIN
+      E = RDR1()
+      AK2 = RDR1()
+      AK3 = RDR1()
+      VPIO = RDR1()
+      ASE = RDR1()
+      CALL RDR(AS, 3)
+      ALLOCATE(PQ(2,MKNT), WK(3*MKNT))
+      PQ = 0.
+      CALL RDR(PQ, 2*N)
+      WK = CMPLX(7.0, -7.0)
+      CALL GET_TOPLAY_PROPAGATORS(WK, PQ, N, AS)
+      CALL WRC('WK', WK, 3*MKNT)
+      IF (NAME.EQ.'TOPPROP') RETURN
+      ALLOCATE(RAM(MKNT*MKNT), RB(MKNT*MKNT), RA(MKNT*MKNT),
+     +         TA(MKNT*MKNT), TAM(MKNT*MKNT), S1(MKNT*MKNT),
+     +         IPL(MKNT), XI0(MKNT), XI(MKNT), AMP0(MKNT),
+     +         AMP1(MKNT), AMP2(MKNT))
+      CALL LOADM(RAM, N, MKNT)
+      CALL LOADM(RB, N, MKNT)
+      CALL LOADM(RA, N, MKNT)
+      CALL LOADM(TA, N, MKNT)
+      CALL LOADM(TAM, N, MKNT)
+      XI0 = CMPLX(7.0, -7.0)
+      CALL RDC(XI0, N)
+      S1 = CMPLX(7.0, -7.0)
+      IPL = 0
+      CALL GET_TOPLAY_MULTSCATT(RAM, RB, WK, S1, IPL, N, 0)
+      CALL WRC('S1', S1, MKNT*MKNT)
+      CALL WRI('PIVOT', IPL, MKNT)
+      DO K = 1,NCALLS
+        XI = XI0
+        AMP0 = CMPLX(7.0, -7.0)
+        AMP1 = AMP0
+        AMP2 = AMP0
+        CALL ADREF2T(RA, TA, RAM, TAM, RB, S1, IPL, WK, XI, N,
+     +               AMP0, AMP1, AMP2, IIN(K))
+        CALL NUMBERED('AMP0', K, LABEL)
+        CALL WRC(LABEL, AMP0, MKNT)
+        CALL NUMBERED('AMP1', K, LABEL)
+        CALL WRC(LABEL, AMP1, MKNT)
+        CALL NUMBERED('AMP2', K, LABEL)
+        CALL WRC(LABEL, AMP2, MKNT)
+        CALL NUMBERED('XI', K, LABEL)
+        CALL WRC(LABEL, XI, MKNT)
+      ENDDO
+      END
+
+      SUBROUTINE MADRV
+C  MULTAMP_OPT on N beams in buffers for MKNT
+      IMPLICIT NONE
+      INTEGER N, MKNT
+      COMPLEX, ALLOCATABLE :: M(:), AIN(:), AOUT(:)
+
+      READ(5,*) N, MKNT
+      ALLOCATE(M(MKNT*MKNT), AIN(MKNT), AOUT(MKNT))
+      CALL LOADM(M, N, MKNT)
+      AIN = CMPLX(7.0, -7.0)
+      AOUT = AIN
+      CALL RDC(AIN, N)
+      CALL MULTAMP_OPT(AIN, AOUT, M, N)
+      CALL WRC('OUTAMP', AOUT, MKNT)
+      CALL WRC('INAMP', AIN, MKNT)
+      CALL WRC('MATRIX', M, MKNT*MKNT)
+      END
+
+      SUBROUTINE F1DRV
+C  FINAL1 (with ZGE and ZTU) with the permutation LX of LXGENT
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER LMAX, NT, LMMAX, LEV, LOD
+      REAL EMACH
+      INTEGER, ALLOCATABLE :: LX(:), LXI(:), LT(:), LXM(:)
+      INTEGER, ALLOCATABLE :: IPLO(:), IPLE(:)
+      COMPLEX, ALLOCATABLE :: APLUS(:), AMINUS(:), CYLM(:), ALM(:)
+      COMPLEX, ALLOCATABLE :: A0LM(:), XODST(:), XEVST(:)
+      COMPLEX, ALLOCATABLE :: AEV(:), AOD(:)
+
+      READ(5,*) LMAX, NT
+      EMACH = RDR1()
+      LMMAX = (LMAX+1)**2
+      LEV = (LMAX+1)*(LMAX+2)/2
+      LOD = LMMAX - LEV
+      ALLOCATE(LX(LMMAX), LXI(LMMAX), LT(LMMAX), LXM(LMMAX))
+      CALL LXGENT(LX,LXI,LT,LXM,LMAX,LMMAX)
+      ALLOCATE(APLUS(NT), AMINUS(NT), CYLM(NT*LMMAX), ALM(LMMAX),
+     +         A0LM(LMMAX), XODST(LOD*LOD), XEVST(LEV*LEV),
+     +         IPLO(LOD), IPLE(LEV), AEV(LEV), AOD(LOD))
+      CALL RDC(APLUS, NT)
+      CALL RDC(AMINUS, NT)
+      CALL RDC(CYLM, NT*LMMAX)
+      CALL RDC(XODST, LOD*LOD)
+      CALL RDC(XEVST, LEV*LEV)
+      IPLO = 0
+      IPLE = 0
+      CALL FINAL1(ALM,A0LM,APLUS,AMINUS,CYLM,XODST,XEVST,IPLO,IPLE,
+     +            LMAX,LMMAX,LOD,LEV,NT,LX,AEV,AOD,EMACH)
+      CALL WRC('ALM', ALM, LMMAX)
+      CALL WRC('A0LM', A0LM, LMMAX)
+      CALL WRC('XODST', XODST, LOD*LOD)
+      CALL WRC('XEVST', XEVST, LEV*LEV)
+      CALL WRI('IPLO', IPLO, LOD)
+      CALL WRI('IPLE', IPLE, LEV)
+      CALL WRC('AEV', AEV, LEV)
+      CALL WRC('AOD', AOD, LOD)
+      END
+
+      SUBROUTINE FODRV
+C  FINALOV for each NLAYER of the input, on a TSTORE of 2 x LMN x NT
+C  values packed into a buffer for 2 x MLMN x MKNT, with LXM of LXGENT
+      IMPLICIT NONE
+      CHARACTER*16 LABEL
+      REAL RDR1
+      INTEGER LMAX, NT, MKNT, LMN, MLMN, LMMAX, NCALLS, K
+      REAL E, VPI
+      INTEGER, ALLOCATABLE :: NLAYER(:)
+      INTEGER, ALLOCATABLE :: LX(:), LXI(:), LT(:), LXM(:)
+      COMPLEX, ALLOCATABLE :: TSTORE(:), APLUS(:), AMINUS(:)
+      COMPLEX, ALLOCATABLE :: ALM(:), CAF(:)
+
+      READ(5,*) LMAX, NT, MKNT, LMN, MLMN
+      READ(5,*) NCALLS
+      ALLOCATE(NLAYER(NCALLS))
+      READ(5,*) NLAYER
+      E = RDR1()
+      VPI = RDR1()
+      LMMAX = (LMAX+1)**2
+      ALLOCATE(LX(LMMAX), LXI(LMMAX), LT(LMMAX), LXM(LMMAX))
+      CALL LXGENT(LX,LXI,LT,LXM,LMAX,LMMAX)
+      ALLOCATE(TSTORE(2*MLMN*MKNT), APLUS(NT), AMINUS(NT),
+     +         ALM(LMMAX), CAF(LMAX+1))
+      TSTORE = CMPLX(7.0, -7.0)
+      CALL RDC(TSTORE, 2*LMN*NT)
+      CALL RDC(APLUS, NT)
+      CALL RDC(AMINUS, NT)
+      CALL RDC(CAF, LMAX+1)
+      DO K = 1,NCALLS
+        ALM = CMPLX(7.0, -7.0)
+        CALL FINALOV(TSTORE,ALM,APLUS,AMINUS,NT,NLAYER(K),LMN,LMMAX,
+     +               CAF,LMAX,LXM,E,VPI)
+        CALL NUMBERED('ALM', K, LABEL)
+        CALL WRC(LABEL, ALM, LMMAX)
+      ENDDO
+      END
+
+      SUBROUTINE DCDRV
+C  DECIDE for NEXIT = 0 to NT0 in turn, the results of each call staying
+C  in place for the next, as in the NEXIT loop of ref-calc.f. Prints the
+C  results after every call; what DECIDE writes to stdout stays in the
+C  output.
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER NT0, NEXIT, KNOWN, EMERGE
+      REAL KSQ, AK2, AK3, AK21, AK31, PSQ1, PSQ2, RBR1(2), RBR2(2)
+      REAL, ALLOCATABLE :: AK2M(:), AK3M(:), OUT(:,:)
+      INTEGER, ALLOCATABLE :: FLAGS(:,:)
+
+      READ(5,*) NT0
+      KSQ = RDR1()
+      AK2 = RDR1()
+      AK3 = RDR1()
+      CALL RDR(RBR1, 2)
+      CALL RDR(RBR2, 2)
+      ALLOCATE(AK2M(NT0), AK3M(NT0), OUT(4,0:NT0), FLAGS(2,0:NT0))
+      CALL RDR(AK2M, NT0)
+      CALL RDR(AK3M, NT0)
+      KNOWN = -7
+      EMERGE = -7
+      PSQ1 = 7.
+      PSQ2 = -7.
+      AK21 = 7.
+      AK31 = -7.
+      DO NEXIT = 0,NT0
+        CALL DECIDE(NEXIT,KNOWN,EMERGE,PSQ1,PSQ2,AK2,AK3,AK21,AK31,
+     +              KSQ,AK2M,AK3M,NT0,RBR1,RBR2)
+        FLAGS(1,NEXIT) = KNOWN
+        FLAGS(2,NEXIT) = EMERGE
+        OUT(1,NEXIT) = PSQ1
+        OUT(2,NEXIT) = PSQ2
+        OUT(3,NEXIT) = AK21
+        OUT(4,NEXIT) = AK31
+      ENDDO
+      CALL WRI('KNOWN_EMERGE', FLAGS, 2*(NT0+1))
+      CALL WRR('PSQ_AK', OUT, 4*(NT0+1))
+      END
+
+      SUBROUTINE RIDRV
+C  The intensities and amplitudes of RINT_SIMPLE; its records go to
+C  scratch files
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER N, MPU
+      REAL E, CK2, CK3, VPI, VV, THETA, FI
+      COMMON E, CK2, CK3, VPI
+      INTEGER, ALLOCATABLE :: NPUC(:)
+      REAL, ALLOCATABLE :: PQ(:,:), PQF(:,:), AT(:), ATP(:)
+      COMPLEX, ALLOCATABLE :: WV(:), XIST(:)
+
+      READ(5,*) N, MPU
+      E = RDR1()
+      VV = RDR1()
+      THETA = RDR1()
+      FI = RDR1()
+      ALLOCATE(PQ(2,N), PQF(2,N), WV(N), AT(N), NPUC(MPU), ATP(MPU),
+     +         XIST(MPU))
+      CALL RDR(PQ, 2*N)
+      CALL RDC(WV, N)
+      READ(5,*) NPUC
+      PQF = 0.
+      AT = 7.
+      ATP = 7.
+      XIST = CMPLX(7.0, -7.0)
+      OPEN(10, STATUS='SCRATCH')
+      OPEN(11, STATUS='SCRATCH')
+      CALL RINT_SIMPLE(N,WV,AT,ATP,PQ,PQF,VV,THETA,FI,MPU,NPUC,0.0,
+     +                 0.0,1,XIST,10,11)
+      CALL WRR('AT', AT, N)
+      CALL WRR('ATP', ATP, MPU)
+      CALL WRC('XIST', XIST, MPU)
+      END
+
+      SUBROUTINE OXDRV
+C  The output-beam amplitudes XIST of OUTXIST; its record goes to a
+C  scratch file
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER NT, NT0, NSPQ, L1
+      REAL E, ASE, VPIS, VPIO, VV
+      COMMON /ADS/ ASE, VPIS, VPIO, VV
+      INTEGER, ALLOCATABLE :: NPU(:)
+      REAL, ALLOCATABLE :: PQF(:,:), SPQF(:,:)
+      COMPLEX, ALLOCATABLE :: XI(:), XIST(:), CAF(:)
+
+      READ(5,*) NT, NT0, NSPQ, L1
+      E = RDR1()
+      ASE = 0.
+      VPIS = 0.
+      VPIO = 0.
+      VV = 0.
+      ALLOCATE(PQF(2,NT), SPQF(2,NSPQ), NPU(NT0), XI(NT), XIST(NT0),
+     +         CAF(L1))
+      CALL RDR(PQF, 2*NT)
+      CALL RDR(SPQF, 2*NSPQ)
+      READ(5,*) NPU
+      CALL RDC(XI, NT)
+      CALL RDC(CAF, L1)
+      XIST = CMPLX(7.0, -7.0)
+      OPEN(10, STATUS='SCRATCH')
+      CALL OUTXIST(10,1,E,PQF,SPQF,NPU,NT0,NT,XI,XIST,L1,CAF)
+      CALL WRC('XIST', XIST, NT0)
       END
