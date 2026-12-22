@@ -1,9 +1,11 @@
 !> \file leed_output.f90
 !! \brief Writer of ref-calc: messages of the input reader and of the loop
-!! over the exit beams, and the spectra fd.out and amp.out.
+!! over the exit beams, the spectra fd.out and amp.out, and the tensor files.
 !!
-!! Every routine takes the unit to write to; the unit is opened by the
-!! caller.
+!! Every routine takes the unit to write to. open_tensor_file opens the unit
+!! of a tensor file; all other units are opened by the caller.
+!!
+!! The tensor files are formatted, or unformatted if iform = 0.
 
 !> Output of ref-calc.
 module leed_output
@@ -28,6 +30,8 @@ module leed_output
   public :: write_exit_beam_unknown, write_exit_beam_known
   public :: write_exit_beam_evanescent
   public :: write_spectrum_header, write_intensities, write_beam_amplitudes
+  public :: open_tensor_file, write_tensor_energy, write_tensor_amplitudes
+  public :: write_tensor_delimiter
 
 contains
 
@@ -310,4 +314,78 @@ contains
     write (unit, '(1F7.2,1F7.4,8E18.10,/,100(10E18.10,/))') energy, ident, &
                                                             amplitude
   end subroutine write_beam_amplitudes
+
+  !> Open a tensor file (legacy OPENOUT). An unformatted file must not exist
+  !! yet.
+  subroutine open_tensor_file(unit, filename, iform)
+    integer, intent(in) :: unit
+    character(len=*), intent(in) :: filename
+    integer, intent(in) :: iform
+
+    if (iform == 0) then
+      open (unit, file=filename, form='unformatted', status='new')
+    else
+      open (unit, file=filename, form='formatted')
+    end if
+  end subroutine open_tensor_file
+
+  !> Write what a tensor file holds once per energy: energy and potentials,
+  !! the t-matrix of the site and the outgoing amplitudes (legacy OUTXIST).
+  subroutine write_tensor_energy(unit, iform, energy, vpis, vpio, vv, &
+                                 tmatrix, amplitude)
+    integer, intent(in) :: unit
+    integer, intent(in) :: iform
+    real(sp), intent(in) :: energy
+    real(sp), intent(in) :: vpis, vpio  !< imaginary potentials
+    real(sp), intent(in) :: vv  !< real part of the inner potential
+    complex(sp), intent(in) :: tmatrix(:)  !< for l = 0..lmax
+    complex(sp), intent(in) :: amplitude(:)  !< of the beams to be output
+
+    character(len=*), parameter :: values_format = '(5E16.10)'
+
+    if (iform == 0) then
+      write (unit) energy, vpis, vpio, vv, size(tmatrix), tmatrix, amplitude
+    else
+      write (unit, values_format) energy, vpis, vpio, vv
+      write (unit, '(I5)') size(tmatrix)
+      write (unit, values_format) tmatrix
+      write (unit, values_format) amplitude
+    end if
+  end subroutine write_tensor_energy
+
+  !> Write the spherical-wave amplitudes of one exit beam to a tensor file
+  !! (legacy OUTAMP).
+  subroutine write_tensor_amplitudes(unit, iform, nexit, pq1, pq2, ak2, ak3, &
+                                     amplitude)
+    integer, intent(in) :: unit
+    integer, intent(in) :: iform
+    integer, intent(in) :: nexit  !< number of the exit beam
+    real(sp), intent(in) :: pq1, pq2  !< the exit beam in atomic units
+    real(sp), intent(in) :: ak2, ak3  !< its parallel momentum
+    complex(sp), intent(in) :: amplitude(:)
+
+    character(len=*), parameter :: values_format = '(5E12.6)'
+
+    if (iform == 0) then
+      write (unit) nexit
+      write (unit) pq1, pq2, ak2, ak3, amplitude
+    else
+      write (unit, '(I5)') nexit
+      write (unit, values_format) pq1, pq2, ak2, ak3
+      write (unit, values_format) amplitude
+    end if
+  end subroutine write_tensor_amplitudes
+
+  !> Write the -1 that closes the records of one energy in a tensor file
+  !! (legacy DELIMIT).
+  subroutine write_tensor_delimiter(unit, iform)
+    integer, intent(in) :: unit
+    integer, intent(in) :: iform
+
+    if (iform == 0) then
+      write (unit) -1
+    else
+      write (unit, '(I5)') -1
+    end if
+  end subroutine write_tensor_delimiter
 end module leed_output

@@ -70,12 +70,16 @@ C  module of the top layer and the outgoing amplitudes
      +                              multiply_amplitudes,
      +                              bravais_layer_amplitudes,
      +                              sublayer_amplitudes,
-     +                              beam_intensities
+     +                              beam_intensities,
+     +                              output_beam_amplitudes
 
-C  module of the writer of fd.out and amp.out
+C  module of the writer of fd.out, amp.out and the tensor files
 
       USE leed_output, ONLY: write_spectrum_header, write_intensities,
-     +                       write_beam_amplitudes
+     +                       write_beam_amplitudes, open_tensor_file,
+     +                       write_tensor_energy,
+     +                       write_tensor_amplitudes,
+     +                       write_tensor_delimiter
 
 C  include parameter statements for dimensions etc
 
@@ -783,7 +787,8 @@ C*************************************************************
           DO ISUB = 1,NSUB(LTYPE(ISTACK)),1
 
             OUTNO(ISTACK,ISUB) = IOUT
-            CALL OPENOUT(OUTNO(ISTACK,ISUB),LAYFILE(ISTACK,ISUB),IFORM)
+            CALL open_tensor_file(OUTNO(ISTACK,ISUB),
+     +                            LAYFILE(ISTACK,ISUB),IFORM)
             IOUT=IOUT+1
 
           ENDDO
@@ -1430,8 +1435,9 @@ C  7 is output unit - file fd.out
                 CAF(IL) = TMAT(STYPE(LTYPE(ISTACK),ISUB),IL)
               ENDDO
 
-              CALL OUTXIST(OUTNO(ISTACK,ISUB),IFORM,E,PQF,SPQF,
-     +                     NPU,NT0,NT,XI,XIST,L1,CAF)
+              CALL output_beam_amplitudes(NT,PQF,XI,SPQF,NT0,NPU,XIST)
+              CALL write_tensor_energy(OUTNO(ISTACK,ISUB),IFORM,E,VPIS,
+     +                                 VPIO,VV,CAF(1:L1),XIST(1:NT0))
 
             ENDDO
           END IF
@@ -1497,11 +1503,12 @@ C  produce ALM and output if desired
      +                  AEV,AOD,EMACH)
 
             IF (NEXIT.eq.0) THEN
-              CALL OUTAMP(OUTNO(ISTACK,ISUB),IFORM,NEXIT,0.,
-     +                  0.,ALM,LMMAX,AK2,AK3)
+              CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB),
+     +                  IFORM,NEXIT,0.,0.,AK2,AK3,ALM(1:LMMAX))
             ELSE
-              CALL OUTAMP(OUTNO(ISTACK,ISUB),IFORM,NEXIT,PSQ(1,NEXIT),
-     +                  PSQ(2,NEXIT),ALM,LMMAX,AK2M(NEXIT),AK3M(NEXIT))
+              CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB),
+     +                  IFORM,NEXIT,PSQ(1,NEXIT),PSQ(2,NEXIT),
+     +                  AK2M(NEXIT),AK3M(NEXIT),ALM(1:LMMAX))
             END IF
 
           ELSE
@@ -1519,12 +1526,12 @@ C  produce ALM and output if desired
      +             APLUS,AMINUS,NT,ISUB,LMN,LMMAX,CAF,LMAX,LXM,EPT)
 
               IF (NEXIT.eq.0) THEN
-                CALL OUTAMP(OUTNO(ISTACK,ISUB),IFORM,NEXIT,0.,
-     +                  0.,ALM,LMMAX,AK2,AK3)
+                CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB),
+     +                  IFORM,NEXIT,0.,0.,AK2,AK3,ALM(1:LMMAX))
               ELSE
-                CALL OUTAMP(OUTNO(ISTACK,ISUB),IFORM,NEXIT,
-     +                      PSQ(1,NEXIT),PSQ(2,NEXIT),ALM,LMMAX,
-     +                      AK2M(NEXIT),AK3M(NEXIT))
+                CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB),
+     +                  IFORM,NEXIT,PSQ(1,NEXIT),PSQ(2,NEXIT),
+     +                  AK2M(NEXIT),AK3M(NEXIT),ALM(1:LMMAX))
               END IF
 
             ENDDO
@@ -1550,7 +1557,7 @@ C*************************************************************
       DO ISTACK = 1,NSTACK,1
         IF (TENS(ISTACK).eq.1) THEN
           DO ISUB = 1,NSUB(LTYPE(ISTACK)),1
-            CALL DELIMIT(OUTNO(ISTACK,ISUB),IFORM)
+            CALL write_tensor_delimiter(OUTNO(ISTACK,ISUB),IFORM)
           ENDDO
         END IF
       ENDDO

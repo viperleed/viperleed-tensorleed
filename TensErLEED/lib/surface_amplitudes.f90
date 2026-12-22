@@ -26,7 +26,7 @@ module surface_amplitudes
   public :: top_layer_propagators, top_layer_multiple_scattering
   public :: top_layer_amplitudes, multiply_amplitudes
   public :: bravais_layer_amplitudes, sublayer_amplitudes
-  public :: beam_intensities
+  public :: beam_intensities, output_beam_amplitudes
 
 contains
 
@@ -283,6 +283,42 @@ contains
       end if
     end do
   end subroutine beam_intensities
+
+  !> Amplitudes of the beams to be output, as the tensor files hold them
+  !! (the beam search of legacy OUTXIST). A beam to be output takes the
+  !! amplitude of the last of the n beams that matches it, and zero if none
+  !! does.
+  subroutine output_beam_amplitudes(n, pqf, amplitude, spqf, n_output, &
+                                    output, xist)
+    !> Number of beams.
+    integer, intent(in) :: n
+    !> The beams in units of the reciprocal substrate vectors.
+    real(sp), intent(in) :: pqf(2, n)
+    !> Their amplitudes.
+    complex(sp), intent(in) :: amplitude(n)
+    !> All beams of the input, in the same units.
+    real(sp), intent(in) :: spqf(:, :)
+    !> Number of beams to be output.
+    integer, intent(in) :: n_output
+    !> Numbers of the beams to be output in spqf.
+    integer, intent(in) :: output(n_output)
+    !> Amplitudes of the beams to be output.
+    complex(sp), intent(out) :: xist(n_output)
+
+    real(sp) :: p1, p2
+    integer :: j, k
+
+    do k = 1, n_output
+      xist(k) = c_zero
+      do j = 1, n
+        p1 = abs(pqf(1, j) - spqf(1, output(k)))
+        p2 = abs(pqf(2, j) - spqf(2, output(k)))
+        if ((p1 + p2) < 0.000001_sp) then
+          xist(k) = amplitude(j)
+        end if
+      end do
+    end do
+  end subroutine output_beam_amplitudes
 
   !> Amplitudes of the spherical waves incident on the atom at the origin of
   !! a Bravais layer, from the plane waves incident on the layer from both

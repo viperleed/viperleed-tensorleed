@@ -95,7 +95,7 @@ program refcalc_routines_driver
                                 top_layer_multiple_scattering, &
                                 top_layer_amplitudes, multiply_amplitudes, &
                                 bravais_layer_amplitudes, sublayer_amplitudes, &
-                                beam_intensities
+                                beam_intensities, output_beam_amplitudes
   implicit none
 
   ! dimensions of the legacy CAA and CLM as a function of LMAX
@@ -1069,22 +1069,16 @@ contains
     call write_complex('XIST', xist)
   end subroutine intensity_case
 
-  !> The output-beam amplitudes XIST of OUTXIST; its record goes to a scratch
-  !! file.
+  !> The output-beam amplitudes XIST of OUTXIST.
   subroutine output_amplitudes_case()
     integer :: nt, nt0, nspq, l1
-    real(sp) :: e, ase, vpis, vpio, vv
-    common /ads/ ase, vpis, vpio, vv
+    real(sp) :: e
     integer, allocatable :: npu(:)
     real(sp), allocatable :: pqf(:, :), spqf(:, :), buffer(:)
     complex(sp), allocatable :: xi(:), xist(:), caf(:)
 
     read(5, *) nt, nt0, nspq, l1
-    e = read_real()
-    ase = 0.0_sp
-    vpis = 0.0_sp
-    vpio = 0.0_sp
-    vv = 0.0_sp
+    e = read_real()  ! part of the input; only the legacy writer took it
     allocate(pqf(2, nt), spqf(2, nspq), npu(nt0), xi(nt), xist(nt0), caf(l1))
     allocate(buffer(2 * nt))
     call read_reals(buffer)
@@ -1097,8 +1091,7 @@ contains
     call read_complexes(xi)
     call read_complexes(caf)
     xist = untouched
-    open(10, status='scratch')
-    call outxist(10, 1, e, pqf, spqf, npu, nt0, nt, xi, xist, l1, caf)
+    call output_beam_amplitudes(nt, pqf, xi, spqf, nt0, npu, xist)
     call write_complex('XIST', xist)
   end subroutine output_amplitudes_case
 
