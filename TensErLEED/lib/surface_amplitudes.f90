@@ -1,6 +1,6 @@
 !> \file surface_amplitudes.f90
-!! \brief The top layer on the stack below it, the outgoing amplitudes, and
-!! the amplitudes of the tensors.
+!! \brief The top layer on the stack below it, the outgoing amplitudes and
+!! intensities, and the amplitudes of the tensors.
 !!
 !! Each routine keeps the precision of every quantity of the legacy routine
 !! it follows, and its results are bit-for-bit those of the legacy code
@@ -8,7 +8,8 @@
 
 !> Plane-wave amplitudes of the whole surface: the propagators and multiple
 !! scattering between the top layer and the rest of the stack, the
-!! amplitudes around the top layer, and the spherical-wave amplitudes
+!! amplitudes around the top layer, the intensities of the reflected beams,
+!! and the spherical-wave amplitudes
 !! incident on the atoms of a layer.
 module surface_amplitudes
   use kinds, only: sp
@@ -25,6 +26,7 @@ module surface_amplitudes
   public :: top_layer_propagators, top_layer_multiple_scattering
   public :: top_layer_amplitudes, multiply_amplitudes
   public :: bravais_layer_amplitudes, sublayer_amplitudes
+  public :: beam_intensities
 
 contains
 
@@ -214,6 +216,73 @@ contains
       end do
     end do
   end subroutine multiply_amplitudes
+
+  !> Reflected intensities of the beams, for unit incident current, and the
+  !! intensities and amplitudes of the beams to be output (legacy
+  !! RINT_SIMPLE). Beams that do not propagate in vacuum get zero.
+  subroutine beam_intensities(point, n, wv, pq, vv, theta, fi, n_output, &
+                              output, at, atp, xist)
+    !> Energy.
+    type(energy_point), intent(in) :: point
+    !> Number of beams.
+    integer, intent(in) :: n
+    !> Reflected amplitudes.
+    complex(sp), intent(in) :: wv(n)
+    !> The beams in atomic units.
+    real(sp), intent(in) :: pq(2, n)
+    !> Level of the vacuum above the muffin-tin constant of the substrate.
+    real(sp), intent(in) :: vv
+    !> Polar and azimuthal angle of the incident beam.
+    real(sp), intent(in) :: theta, fi
+    !> Number of beams to be output.
+    integer, intent(in) :: n_output
+    !> Positions among the n beams of those to be output; 0 for a beam that
+    !! is not among them.
+    integer, intent(in) :: output(n_output)
+    !> Intensities of all beams.
+    real(sp), intent(out) :: at(n)
+    !> Intensities of the beams to be output.
+    real(sp), intent(out) :: atp(n_output)
+    !> Amplitudes of the beams to be output, scaled by the square root of
+    !! the ratio of the perpendicular momenta.
+    complex(sp), intent(out) :: xist(n_output)
+
+    real(sp) :: ak, bk2, bk3, c, ak2, ak3, a, wr, wi
+    real(sp) :: angscale(n)
+    integer :: j, k, npc
+
+    ak = sqrt(max(2.0_sp * point%energy - 2.0_sp * vv, 0.0_sp))
+    bk2 = ak * sin(theta) * cos(fi)
+    bk3 = ak * sin(theta) * sin(fi)
+
+    c = ak * cos(theta)  ! perpendicular momentum of the incident beam
+    do j = 1, n
+      ak2 = pq(1, j) + bk2
+      ak3 = pq(2, j) + bk3
+      a = 2.0_sp * point%energy - 2.0_sp * vv - ak2 * ak2 - ak3 * ak3
+      if (a > 0.0_sp) then
+        a = sqrt(a)
+        wr = real(wv(j))
+        wi = aimag(wv(j))
+        at(j) = (wr * wr + wi * wi) * a / c
+        angscale(j) = sqrt(a / c)
+      else
+        at(j) = 0.0_sp
+        angscale(j) = 0.0_sp
+      end if
+    end do
+
+    do k = 1, n_output
+      npc = output(k)
+      if (npc == 0) then
+        atp(k) = 0.0_sp
+        xist(k) = c_zero
+      else
+        atp(k) = at(npc)
+        xist(k) = wv(npc) * angscale(npc)
+      end if
+    end do
+  end subroutine beam_intensities
 
   !> Amplitudes of the spherical waves incident on the atom at the origin of
   !! a Bravais layer, from the plane waves incident on the layer from both

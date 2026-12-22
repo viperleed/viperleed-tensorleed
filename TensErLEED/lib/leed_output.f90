@@ -1,6 +1,6 @@
 !> \file leed_output.f90
 !! \brief Writer of ref-calc: messages of the input reader and of the loop
-!! over the exit beams.
+!! over the exit beams, and the spectra fd.out and amp.out.
 !!
 !! Every routine takes the unit to write to; the unit is opened by the
 !! caller.
@@ -9,6 +9,7 @@
 module leed_output
   use, intrinsic :: iso_fortran_env, only: error_unit
   use kinds, only: sp
+  use leed_types, only: beam_list
   implicit none
 
   private
@@ -26,6 +27,7 @@ module leed_output
   public :: write_incident_beam, write_exit_beam_propagates
   public :: write_exit_beam_unknown, write_exit_beam_known
   public :: write_exit_beam_evanescent
+  public :: write_spectrum_header, write_intensities, write_beam_amplitudes
 
 contains
 
@@ -266,4 +268,46 @@ contains
     write (unit, *) "Beam NEXIT = ", nexit, " can't propagate at ", &
                     "current energy - skip computation."
   end subroutine write_exit_beam_evanescent
+
+  !> Write the header of fd.out and amp.out: the title, the number of beams
+  !! to be output, and for each its number, indices and symmetry code (legacy
+  !! HEAD).
+  subroutine write_spectrum_header(unit, title, beams)
+    integer, intent(in) :: unit
+    character(len=*), intent(in) :: title
+    type(beam_list), intent(in) :: beams
+
+    character(len=*), parameter :: beam_format = '(I5,2F10.5,I3)'
+    integer :: k, n
+
+    write (unit, '(A80)') title
+    write (unit, beam_format) size(beams%output)
+    do k = 1, size(beams%output)
+      n = beams%output(k)
+      write (unit, beam_format) n, beams%index(1, n), beams%index(2, n), &
+                                beams%symmetry(1, n)
+    end do
+  end subroutine write_spectrum_header
+
+  !> Write the intensities of one energy to fd.out.
+  subroutine write_intensities(unit, energy, ident, intensity)
+    integer, intent(in) :: unit
+    real(sp), intent(in) :: energy  !< in eV above the vacuum level
+    real(sp), intent(in) :: ident  !< identifier of the spectrum
+    real(sp), intent(in) :: intensity(:)
+
+    write (unit, '(1F7.2,1F7.4,4E14.5,/,100(5E14.5,/))') energy, ident, &
+                                                         intensity
+  end subroutine write_intensities
+
+  !> Write the beam amplitudes of one energy to amp.out.
+  subroutine write_beam_amplitudes(unit, energy, ident, amplitude)
+    integer, intent(in) :: unit
+    real(sp), intent(in) :: energy  !< in eV above the vacuum level
+    real(sp), intent(in) :: ident  !< identifier of the spectrum
+    complex(sp), intent(in) :: amplitude(:)
+
+    write (unit, '(1F7.2,1F7.4,8E18.10,/,100(10E18.10,/))') energy, ident, &
+                                                            amplitude
+  end subroutine write_beam_amplitudes
 end module leed_output

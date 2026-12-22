@@ -94,7 +94,8 @@ program refcalc_routines_driver
   use surface_amplitudes, only: top_layer_propagators, &
                                 top_layer_multiple_scattering, &
                                 top_layer_amplitudes, multiply_amplitudes, &
-                                bravais_layer_amplitudes, sublayer_amplitudes
+                                bravais_layer_amplitudes, sublayer_amplitudes, &
+                                beam_intensities
   implicit none
 
   ! dimensions of the legacy CAA and CLM as a function of LMAX
@@ -1038,35 +1039,31 @@ contains
     call write_real('PSQ_AK', reshape(out, [size(out)]))
   end subroutine exit_beam_case
 
-  !> The intensities and amplitudes of RINT_SIMPLE; its records go to scratch
-  !! files.
+  !> The intensities and amplitudes of RINT_SIMPLE.
   subroutine intensity_case()
     integer :: n, mpu
-    real(sp) :: e, ck2, ck3, vpi, vv, theta, fi
-    common e, ck2, ck3, vpi
+    real(sp) :: vv, theta, fi
+    type(energy_point) :: point
     integer, allocatable :: npuc(:)
-    real(sp), allocatable :: pq(:, :), pqf(:, :), at(:), atp(:), buffer(:)
+    real(sp), allocatable :: pq(:, :), at(:), atp(:), buffer(:)
     complex(sp), allocatable :: wv(:), xist(:)
 
     read(5, *) n, mpu
-    e = read_real()
+    point%energy = read_real()
     vv = read_real()
     theta = read_real()
     fi = read_real()
-    allocate(pq(2, n), pqf(2, n), wv(n), at(n), npuc(mpu), atp(mpu), xist(mpu))
+    allocate(pq(2, n), wv(n), at(n), npuc(mpu), atp(mpu), xist(mpu))
     allocate(buffer(2 * n))
     call read_reals(buffer)
     pq = reshape(buffer, [2, n])
     call read_complexes(wv)
     read(5, *) npuc
-    pqf = 0.0_sp
     at = 7.0_sp
     atp = 7.0_sp
     xist = untouched
-    open(10, status='scratch')
-    open(11, status='scratch')
-    call rint_simple(n, wv, at, atp, pq, pqf, vv, theta, fi, mpu, npuc, 0.0_sp, &
-                     0.0_sp, 1, xist, 10, 11)
+    call beam_intensities(point, n, wv, pq, vv, theta, fi, mpu, npuc, at, &
+                          atp, xist)
     call write_real('AT', at)
     call write_real('ATP', atp)
     call write_complex('XIST', xist)

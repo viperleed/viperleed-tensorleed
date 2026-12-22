@@ -69,7 +69,13 @@ C  module of the top layer and the outgoing amplitudes
      +                              top_layer_amplitudes,
      +                              multiply_amplitudes,
      +                              bravais_layer_amplitudes,
-     +                              sublayer_amplitudes
+     +                              sublayer_amplitudes,
+     +                              beam_intensities
+
+C  module of the writer of fd.out and amp.out
+
+      USE leed_output, ONLY: write_spectrum_header, write_intensities,
+     +                       write_beam_amplitudes
 
 C  include parameter statements for dimensions etc
 
@@ -357,7 +363,6 @@ C         the reference structure via Tensor LEED).
 
       INTEGER NEXIT
       REAL PSQ1,PSQ2
-      REAL AK21,AK31
       LOGICAL EMERGE,KNOWN
 
 C  subroutine beams
@@ -603,7 +608,7 @@ C  NLMS IS DIMENSION OF CLM AS FUNCTION OF LMAX
 
 C  common blocks
 
-      COMMON E,AK21,AK31,VPI,TV,EMACH
+      COMMON E,VPI,TV,EMACH
       COMMON /SL/ARA1,ARA2,ARB1,ARB2,RBR1,RBR2,NL1,NL2
       COMMON /MS/LMAX,EPS,LITER
       COMMON /ADS/ASE,VPIS,VPIO,VV
@@ -768,9 +773,9 @@ C open output files, write title and general information
 C*************************************************************
 
       OPEN(7,FILE='fd.out')
-      CALL HEAD(7,TITLE,NPUN,NPU,KNT,SPQF,KSYM)
+      CALL write_spectrum_header(7,TITLE,BMSET)
       OPEN(8,FILE='amp.out')
-      CALL HEAD(8,TITLE,NPUN,NPU,KNT,SPQF,KSYM)
+      CALL write_spectrum_header(8,TITLE,BMSET)
 
       IOUT = 11
       DO ISTACK = 1,NSTACK,1
@@ -1392,7 +1397,7 @@ C*************************************************************
 !     Amplitudes need to be recalculated (1) for the (0, 0) beam,
 !     (NEXIT == 0) as this is when we output the IV curve intensities and (2)
 !     if any Tensor is requested. top_layer_amplitudes actually produces the amplitudes,
-!     both to compute the IV intensities with RINT below (in XI), and to work
+!     both to compute the IV intensities below (in XI), and to work
 !     out the tensors further below (via bravais_layer_amplitudes/sublayer_amplitudes). It is in top_layer_amplitudes that
 !     the topmost layer is added on top of the stack, which up to now only
 !     included the substrate (bulk) and the rest of the 'surface' layers.
@@ -1412,8 +1417,10 @@ C*************************************************************
 
 C  7 is output unit - file fd.out
 
-        CALL RINT_SIMPLE(NT,XI,AT,ATP,PQ,PQF,VV,THETA,FI,MPU,NPUC,EEV,
-     +                   AIDENT,1,XIST,7,8)
+        CALL beam_intensities(EPT,NT,XI,PQ,VV,THETA,FI,MPU,NPUC,
+     +                        AT,ATP,XIST)
+        CALL write_intensities(7,EEV,AIDENT,ATP(1:MPU))
+        CALL write_beam_amplitudes(8,EEV,AIDENT,XIST(1:MPU))
 
         DO ISTACK = 1,NSTACK,1
           IF (TENS(ISTACK).eq.1) THEN

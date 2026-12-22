@@ -233,35 +233,6 @@ C
       RETURN
       END
 
-C-----------------------------------------------------------------------
-C  SUBROUTINE HEAD writes header for fd. output spectrum
-C  enjoy the comments :-)
-
-      SUBROUTINE HEAD(IFILE,TITLE,NPUN,NPU,KNT,SPQF,KSYM)
-
-      CHARACTER*80 TITLE
-      INTEGER NPUN,KNT
-      INTEGER NPU,KSYM
-      DIMENSION NPU(NPUN),KSYM(2,KNT)
-      REAL SPQF
-      DIMENSION SPQF(2,KNT)
-
-  283 FORMAT(I5,2F10.5,I3)
-C LH  Adjusted to allow for beams numbers until 99999
-  284 FORMAT(I5,2F10.5,I3)
-
-      WRITE(IFILE,'(A80)') TITLE
-C  PUNCH A CARD WITH NPUN
-      WRITE(IFILE,283)NPUN
-      DO K=1,NPUN
-      N=NPU(K)
-C  PUNCH A CARD FOR EACH BEAM FOR WHICH PUNCH OUTPUT IS DESIRED (THIS
-C  PASSES THE BEAM IDENTITY (0,0),(1,0),(0,1),ETC. TO THE DECK OF CARDS)
-      WRITE(IFILE,284)N,(SPQF(I,N),I=1,2),KSYM(1,N)
-      ENDDO
-      RETURN
-      END
-
 C---------------------------------------------------------------------
 C  SUBROUTINE OPENOUT OPENS THE OUTPUTFILE FOR THE AMPLITUDES
 C  AND SUPPLIES ALL NEEDED GLOBAL INFORMATION
@@ -434,89 +405,6 @@ C    the sake of compatibility with van Hove / Tong book only.
   350 FL = FL + 2.0
   360 RETURN
       END
-!-----------------------------------------------------------------------
-!  SUBROUTINE RINT_SIMPLE COMPUTES THE REFLECTED BEAM INTENSITIES FROM THE
-!  (COMPLEX) REFLECTED AMPLITUDES. INCLUDED ARE ANGULAR PREFACTORS AND A
-!  SYMMETRY-RELATED PREFACTOR (SO THAT THE RESULTING INTENSITY IS
-!  DIRECTLY COMPARABLE WITH EXPERIMENT). RINT PRINTS OUT NON-ZERO
-!  INTENSITIES AND PUNCHES OUT (IF REQUESTED) THE INTENSITIES OF THE
-!  BEAMS SPECIFIED IN NPUC.
-!
-!  This is a simplified version that removes support for symmetry codes
-!  FK 2021-11-17: Add output of complex amplitudes in second file IFILE2
-!
-!   N= NO. OF BEAMS AT CURRENT ENERGY.
-!   WV= INPUT REFLECTED AMPLITUDES.
-!   AT= OUTPUT REFLECTED INTENSITIES.
-!   PQ= LIST OF RECIPROCAL-LATTICE VECTORS G (BEAMS).
-!   PQF= SAME AS PQ, BUT IN UNITS OF THE RECIPROCAL-LATTICE CONSTANTS.
-!   SYM= LIST OF SYMMETRY CODES FOR ALL BEAMS.
-!   VV= VACUUM LEVEL ABOVE SUBSTRATE MUFFIN-TIN CONSTANT.
-!   THETA,FI= POLAR AND AZIMUTHAL ANGLES OF INCIDENT BEAM.
-!   MPU= NO. OF BEAM INTENSITIES TO BE PUNCHED.
-!   NPUC  INDICATES WHICH BEAM INTENSITIES ARE TO BE PUNCHED.
-!   EEV= CURRENT ENERGY IN EV ABOVE VACUUM LEVEL.
-!   A= STRUCTURAL PARAMETER OR OTHER IDENTIFIER TO BE PUNCHED ON CARDS.
-!   NPNCH=0  NO PUNCH DESIRED.
-!   NPNCH.NE.0  PUNCH DESIRED.
-!   XIST= TEMPORARY STORAGE OF OUTPUT AMPLITUDES
-!  IN COMMON BLOCKS
-!   E= CURRENT ENERGY IN HARTREES ABOVE SUBSTRATE MUFFIN-TIN CONSTANT.
-!   VPI= IMAGINARY PART OF CURRENT ENERGY.
-!   CK2,CK3= PARALLEL COMPONENTS OF PRIMARY INCIDENT K-VECTOR.
-!   ANGSCALE= angular scaling factor per beam
-      SUBROUTINE RINT_SIMPLE(N,WV,AT,ATP,PQ,PQF,VV,THETA,FI,
-     &                       MPU,NPUC,EEV,AP,NPNCH,XIST,
-     &                       IFILE,IFILE2)
-      DIMENSION  WV(N), PQ(2,N), PQF(2,N), AT(N)
-      DIMENSION  NPUC(MPU),ATP(MPU),XIST(MPU)
-      COMPLEX WV, XIST
-      REAL ANGSCALE
-      DIMENSION ANGSCALE(N)
-      COMMON  E, CK2, CK3, VPI
-
-   35 FORMAT(1F7.2,1F7.4,4E14.5,/,100(5E14.5,/))                         140779
-   36 FORMAT(1F7.2,1F7.4,8E18.10,/,100(10E18.10,/))
-      AK = SQRT(AMAX1(2.0 * E - 2.0 * VV, 0.0))
-      BK2 = AK * SIN(THETA) * COS(FI)
-      BK3 = AK * SIN(THETA) * SIN(FI)
-
-      C = AK * COS(THETA)  ! == k_perp in vacuum for incident beam
-      DO J = 1, N
-        AK2 = PQ(1, J) + BK2
-        AK3 = PQ(2, J) + BK3
-        A = 2.0 * E - 2.0 * VV - AK2 * AK2 - AK3 * AK3    ! == ||k_perp||^2
-        IF (A.GT.0.0) THEN  ! beam is non-evanescent --> store its intensity for printing later
-          A = SQRT(A)
-          WR = REAL(WV(J))
-          WI = AIMAG(WV(J))
-!         AT IS REFLECTED INTENSITY (FOR UNIT INCIDENT CURRENT)
-          AT(J) = (WR * WR + WI * WI) * A/C
-          ANGSCALE(J) = SQRT(A/C)    ! for amplitude output below
-        ELSE
-          AT(J) = 0.0
-          ANGSCALE(J) = 0.0   ! this will set printed complex amplitudes to zero for evanescent beams
-        ENDIF
-      ENDDO
-
-      IF (NPNCH.EQ.0) RETURN  ! nothing to print to file
-
-      DO K = 1,MPU
-        NPC = NPUC(K)
-        IF (NPC.EQ.0) THEN  ! This beam was not requested
-          ATP(K) = 0.0
-          XIST(K) = (0.0, 0.0)
-        ELSE
-          ATP(K) = AT(NPC)
-          XIST(K) = WV(NPC) * ANGSCALE(NPC)
-        ENDIF
-      ENDDO
-
-      WRITE(IFILE, 35) EEV, AP, (ATP(K), K=1,MPU)
-      WRITE(IFILE2, 36) EEV, AP, (XIST(K), K=1,MPU)
-      RETURN
-      END
-
 C-----------------------------------------------------------------------
 C  SUBROUTINE TSCATF INTERPOLATES TABULATED PHASE SHIFTS AND PRODUCES
 C  THE ATOMIC T-MATRIX ELEMENTS (OUTPUT IN AF). THESE ARE ALSO
