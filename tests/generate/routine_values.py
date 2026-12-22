@@ -107,10 +107,11 @@ def _case_entry(case_id, what, stdin, result, live_arrays):
     if not live_arrays:
         return entry
     everything = live_arrays == ("*",)
-    missing = [name for name in live_arrays if name not in result and not everything]
+    # the arrays printed per beam set or per call carry a two-digit number
+    numberless = {*result, *(name.rsplit("_", 1)[0] for name in result)}
+    missing = [name for name in live_arrays if name not in numberless and not everything]
     if missing:
         raise GeneratorError(f"{case_id}: live arrays {missing} are not in its results")
-    # the arrays printed per beam set carry a two-digit set number
     is_live = lambda name: (everything or name in live_arrays
                             or name.rsplit("_", 1)[0] in live_arrays)
     entry["expected"] = {name: summary for name, summary in result.items()

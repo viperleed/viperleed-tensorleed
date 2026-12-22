@@ -20,6 +20,7 @@ module layer_stacking
   complex(sp), parameter :: c_m_one = (-1.0_sp, 0.0_sp)
 
   public :: layer_doubling, combine_bulk_layers, stack_layer
+  public :: plane_wave_propagators
 
 contains
 

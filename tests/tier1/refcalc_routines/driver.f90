@@ -57,6 +57,21 @@
 !!            every matrix argument after the call (whole buffers) and for
 !!            DBGT the results RAB, S1 and S2 as well; what SUBRAS writes to
 !!            stdout stays in it.
+!!   TOPPROP: name, n mknt, e, ak2, ak3, vpio, ase, the interlayer vector(3),
+!!            pq(2, n). TOPLAY has, after n mknt, the number of calls of
+!!            ADREF2T and their beam indices IIN, and after pq the n x n
+!!            matrices RTOP_BELOW, RREST_ABOVE, RA, TA, TAM and XI(n);
+!!            it chains propagators, multiple scattering and ADREF2T.
+!!   MULTAMP: name, n mknt, the matrix, the amplitudes.
+!!   FINAL1:  name, lmax nt, emach, aplus(nt), aminus(nt), cylm, xodst, xevst.
+!!   FINALOV: name, lmax nt mknt lmn mlmn, the number of calls, their
+!!            NLAYER, e, vpi, tstore(2, lmn, nt), aplus, aminus,
+!!            caf(lmax + 1).
+!!   DECIDE:  name, nt0, ksq, ak2, ak3, rbr1(2), rbr2(2), ak2m, ak3m; one
+!!            call per NEXIT = 0..nt0; the results after every call.
+!!   RINT:    name, n mpu, e, vv, theta, fi, pq(2, n), wv(n), npuc(mpu).
+!!   OUTXIST: name, nt nt0 nspq l1, e, pqf(2, nt), spqf(2, nspq), npu(nt0),
+!!            xi(nt), caf(l1).
 !! generate/refcalc_routines_legacy_driver.f is the same driver for the
 !! legacy routines of the baseline.
 program refcalc_routines_driver
@@ -65,7 +80,7 @@ program refcalc_routines_driver
                                   matrix_coefficients
   use atomic_scattering, only: legendre_product_integrals, atomic_tmatrix, &
                                accumulate_atomic_tmatrix
-  use beam_selection, only: select_beams
+  use beam_selection, only: select_beams, prepare_exit_beam
   use bravais_layer, only: sublattice_equivalences, lattice_sums, &
                            spherical_harmonics, bravais_layer_matrices, &
                            beams_ylm
@@ -76,6 +91,11 @@ program refcalc_routines_driver
   use layer_stacking, only: layer_doubling, combine_bulk_layers, &
                             stack_layer
   use leed_types, only: lattice, energy_point, control
+  use surface_amplitudes, only: top_layer_propagators, &
+                                top_layer_multiple_scattering, &
+                                top_layer_amplitudes, multiply_amplitudes, &
+                                bravais_layer_amplitudes, sublayer_amplitudes, &
+                                beam_intensities, output_beam_amplitudes
   implicit none
 
   ! dimensions of the legacy CAA and CLM as a function of LMAX
@@ -115,6 +135,20 @@ program refcalc_routines_driver
     call composite_layer_case(trim(name))
   case ('SUBRAS', 'DBLGAS', 'DBGT')
     call layer_stacking_case(trim(name))
+  case ('TOPPROP', 'TOPLAY')
+    call top_layer_case(trim(name))
+  case ('MULTAMP')
+    call multiply_amplitudes_case()
+  case ('FINAL1')
+    call tensor_amplitudes_case()
+  case ('FINALOV')
+    call sublayer_amplitudes_case()
+  case ('DECIDE')
+    call exit_beam_case()
+  case ('RINT')
+    call intensity_case()
+  case ('OUTXIST')
+    call output_amplitudes_case()
   case default
     error stop 'unknown routine'
   end select
@@ -742,7 +776,7 @@ contains
     type(control) :: ctrl
     integer :: n, mknt
     real(sp) :: as(3)
-    real(sp), allocatable :: pq(:, :), buffer(:)
+    real(sp), allocatable :: pq(:, :)
     integer, allocatable :: ipl(:)
     complex(sp), allocatable :: m1(:), m2(:), m3(:), m4(:), m5(:), m6(:)
     complex(sp), allocatable :: m7(:), m8(:), s1(:), s2(:), s3(:), s4(:)
@@ -760,9 +794,7 @@ contains
     call read_reals(as)
     allocate(pq(2, mknt), ipl(mknt), pp(mknt, 2), xs(mknt))
     pq = 0.0_sp
-    allocate(buffer(2 * n))
-    call read_reals(buffer)
-    pq(:, 1:n) = reshape(buffer, [2, n])
+    call read_array(pq(:, 1:n))
     allocate(m1(mknt * mknt), m2(mknt * mknt), m3(mknt * mknt), m4(mknt * mknt))
     allocate(m5(mknt * mknt), m6(mknt * mknt), m7(mknt * mknt), m8(mknt * mknt))
     allocate(s1(mknt * mknt), s2(mknt * mknt), s3(mknt * mknt), s4(mknt * mknt))
@@ -819,6 +851,238 @@ contains
       call write_complex('S2', s2)
     end select
   end subroutine layer_stacking_case
+
+  !> GET_TOPLAY_PROPAGATORS alone (TOPPROP), or chained with
+  !! GET_TOPLAY_MULTSCATT and ADREF2T as in ref-calc (TOPLAY), for n beams
+  !! in buffers for mknt. ADREF2T runs once for each IIN, with XI refilled
+  !! from the input before each call.
+  subroutine top_layer_case(routine)
+    character(len=*), intent(in) :: routine
+    type(energy_point) :: point
+    real(sp) :: ase, as(3)
+    integer :: n, mknt, ncalls, k
+    integer, allocatable :: iin(:), ipl(:)
+    real(sp), allocatable :: pq(:, :)
+    complex(sp), allocatable :: wk(:), ram(:), rb(:), ra(:), ta(:), tam(:), s1(:)
+    complex(sp), allocatable :: xi0(:), xi(:), amp0(:), amp1(:), amp2(:)
+
+    read(5, *) n, mknt
+    ncalls = 0
+    if (routine == 'TOPLAY') read(5, *) ncalls
+    allocate(iin(ncalls))
+    if (ncalls > 0) read(5, *) iin
+    point%energy = read_real()
+    point%k_parallel(1) = read_real()
+    point%k_parallel(2) = read_real()
+    point%imaginary_potential = read_real()
+    ase = read_real()
+    call read_reals(as)
+    allocate(pq(2, mknt), wk(3 * mknt))
+    pq = 0.0_sp
+    call read_array(pq(:, 1:n))
+    wk = untouched
+    call top_layer_propagators(point, pq, ase, as, n, wk)
+    call write_complex('WK', wk)
+    if (routine == 'TOPPROP') return
+
+    allocate(ram(mknt * mknt), rb(mknt * mknt), ra(mknt * mknt))
+    allocate(ta(mknt * mknt), tam(mknt * mknt), s1(mknt * mknt))
+    allocate(ipl(mknt), xi0(mknt), xi(mknt), amp0(mknt), amp1(mknt), amp2(mknt))
+    call load_matrix(ram, n)
+    call load_matrix(rb, n)
+    call load_matrix(ra, n)
+    call load_matrix(ta, n)
+    call load_matrix(tam, n)
+    xi0 = untouched
+    call read_complexes(xi0(1:n))
+    s1 = untouched
+    ipl = 0
+    call top_layer_multiple_scattering(ram, rb, wk, s1, ipl, n)
+    call write_complex('S1', s1)
+    call write_int('PIVOT', ipl)
+    do k = 1, ncalls
+      xi = xi0
+      amp0 = untouched
+      amp1 = untouched
+      amp2 = untouched
+      call top_layer_amplitudes(ra, ta, tam, rb, s1, ipl, wk, xi, n, amp0, amp1, &
+                                amp2, iin(k))
+      call write_complex(numbered('AMP0', k), amp0)
+      call write_complex(numbered('AMP1', k), amp1)
+      call write_complex(numbered('AMP2', k), amp2)
+      call write_complex(numbered('XI', k), xi)
+    end do
+  end subroutine top_layer_case
+
+  !> MULTAMP_OPT on n beams in buffers for mknt.
+  subroutine multiply_amplitudes_case()
+    integer :: n, mknt
+    complex(sp), allocatable :: m(:), ain(:), aout(:)
+
+    read(5, *) n, mknt
+    allocate(m(mknt * mknt), ain(mknt), aout(mknt))
+    call load_matrix(m, n)
+    ain = untouched
+    aout = untouched
+    call read_complexes(ain(1:n))
+    call multiply_amplitudes(ain, aout, m, n)
+    call write_complex('OUTAMP', aout)
+    call write_complex('INAMP', ain)
+    call write_complex('MATRIX', m)
+  end subroutine multiply_amplitudes_case
+
+  !> FINAL1 (with ZGE and ZTU).
+  subroutine tensor_amplitudes_case()
+    integer :: lmax, nt, lmmax, lev, lod
+    real(sp) :: emach
+    integer, allocatable :: lx(:), lxi(:), lt(:), lxm(:), iplo(:), iple(:)
+    complex(sp), allocatable :: aplus(:), aminus(:), cylm(:), alm(:), a0lm(:)
+    complex(sp), allocatable :: xodst(:), xevst(:), aev(:), aod(:)
+
+    read(5, *) lmax, nt
+    emach = read_real()
+    lmmax = (lmax + 1)**2
+    lev = (lmax + 1) * (lmax + 2) / 2
+    lod = lmmax - lev
+    allocate(lx(lmmax), lxi(lmmax), lt(lmmax), lxm(lmmax))
+    call lm_permutations(lmax, lx, lxi, lt, lxm)
+    allocate(aplus(nt), aminus(nt), cylm(nt * lmmax), alm(lmmax), a0lm(lmmax))
+    allocate(xodst(lod * lod), xevst(lev * lev), iplo(lod), iple(lev), aev(lev), aod(lod))
+    call read_complexes(aplus)
+    call read_complexes(aminus)
+    call read_complexes(cylm)
+    call read_complexes(xodst)
+    call read_complexes(xevst)
+    iplo = 0
+    iple = 0
+    call bravais_layer_amplitudes(alm, a0lm, aplus, aminus, cylm, xodst, &
+                                  xevst, iplo, iple, lmax, lmmax, lod, lev, &
+                                  nt, lx, aev, aod, emach)
+    call write_complex('ALM', alm)
+    call write_complex('A0LM', a0lm)
+    call write_complex('XODST', xodst)
+    call write_complex('XEVST', xevst)
+    call write_int('IPLO', iplo)
+    call write_int('IPLE', iple)
+    call write_complex('AEV', aev)
+    call write_complex('AOD', aod)
+  end subroutine tensor_amplitudes_case
+
+  !> FINALOV for each NLAYER of the input, on a TSTORE of 2 x lmn x nt values
+  !! packed into a buffer for 2 x mlmn x mknt.
+  subroutine sublayer_amplitudes_case()
+    integer :: lmax, nt, mknt, lmn, mlmn, lmmax, ncalls, k
+    type(energy_point) :: point
+    integer, allocatable :: nlayer(:), lx(:), lxi(:), lt(:), lxm(:)
+    complex(sp), allocatable :: tstore(:), aplus(:), aminus(:), alm(:), caf(:)
+
+    read(5, *) lmax, nt, mknt, lmn, mlmn
+    read(5, *) ncalls
+    allocate(nlayer(ncalls))
+    read(5, *) nlayer
+    point%energy = read_real()
+    point%imaginary_potential = read_real()
+    lmmax = (lmax + 1)**2
+    allocate(lx(lmmax), lxi(lmmax), lt(lmmax), lxm(lmmax))
+    call lm_permutations(lmax, lx, lxi, lt, lxm)
+    allocate(tstore(2 * mlmn * mknt), aplus(nt), aminus(nt), alm(lmmax), caf(lmax + 1))
+    tstore = untouched
+    call read_complexes(tstore(1:2 * lmn * nt))
+    call read_complexes(aplus)
+    call read_complexes(aminus)
+    call read_complexes(caf)
+    do k = 1, ncalls
+      alm = untouched
+      call sublayer_amplitudes(tstore, alm, aplus, aminus, nt, nlayer(k), lmn, &
+                               lmmax, caf, lmax, lxm, point)
+      call write_complex(numbered('ALM', k), alm)
+    end do
+  end subroutine sublayer_amplitudes_case
+
+  !> DECIDE for NEXIT = 0 to nt0 in turn, the results of each call staying in
+  !! place for the next, as in the NEXIT loop of ref-calc. Prints the results
+  !! after every call; what DECIDE writes to stdout stays in the output.
+  subroutine exit_beam_case()
+    integer :: nt0, nexit
+    logical :: known, emerges
+    real(sp) :: ksq, ak2, ak3, psq1, psq2, rbr1(2), rbr2(2)
+    real(sp), allocatable :: ak2m(:), ak3m(:), out(:, :)
+    integer, allocatable :: flags(:, :)
+    type(energy_point) :: point
+    type(lattice) :: lat
+
+    read(5, *) nt0
+    ksq = read_real()
+    ak2 = read_real()
+    ak3 = read_real()
+    call read_reals(rbr1)
+    call read_reals(rbr2)
+    lat%superlattice_reciprocal(:, 1) = rbr1
+    lat%superlattice_reciprocal(:, 2) = rbr2
+    allocate(ak2m(nt0), ak3m(nt0), out(4, 0:nt0), flags(2, 0:nt0))
+    call read_reals(ak2m)
+    call read_reals(ak3m)
+    psq1 = 7.0_sp
+    psq2 = -7.0_sp
+    point%k_parallel = [7.0_sp, -7.0_sp]
+    do nexit = 0, nt0
+      call prepare_exit_beam(point, nexit, ak2, ak3, ksq, ak2m, ak3m, nt0, &
+                             lat, psq1, psq2, known, emerges, 6)
+      flags(:, nexit) = merge(1, 0, [known, emerges])
+      out(:, nexit) = [psq1, psq2, point%k_parallel]
+    end do
+    call write_int('KNOWN_EMERGE', reshape(flags, [size(flags)]))
+    call write_real('PSQ_AK', reshape(out, [size(out)]))
+  end subroutine exit_beam_case
+
+  !> The intensities and amplitudes of RINT_SIMPLE.
+  subroutine intensity_case()
+    integer :: n, mpu
+    real(sp) :: vv, theta, fi
+    type(energy_point) :: point
+    integer, allocatable :: npuc(:)
+    real(sp), allocatable :: pq(:, :), at(:), atp(:)
+    complex(sp), allocatable :: wv(:), xist(:)
+
+    read(5, *) n, mpu
+    point%energy = read_real()
+    vv = read_real()
+    theta = read_real()
+    fi = read_real()
+    allocate(pq(2, n), wv(n), at(n), npuc(mpu), atp(mpu), xist(mpu))
+    call read_array(pq)
+    call read_complexes(wv)
+    read(5, *) npuc
+    at = 7.0_sp
+    atp = 7.0_sp
+    xist = untouched
+    call beam_intensities(point, n, wv, pq, vv, theta, fi, mpu, npuc, at, &
+                          atp, xist)
+    call write_real('AT', at)
+    call write_real('ATP', atp)
+    call write_complex('XIST', xist)
+  end subroutine intensity_case
+
+  !> The output-beam amplitudes XIST of OUTXIST.
+  subroutine output_amplitudes_case()
+    integer :: nt, nt0, nspq, l1
+    real(sp) :: e
+    integer, allocatable :: npu(:)
+    real(sp), allocatable :: pqf(:, :), spqf(:, :)
+    complex(sp), allocatable :: xi(:), xist(:), caf(:)
+
+    read(5, *) nt, nt0, nspq, l1
+    e = read_real()  ! part of the input; only the legacy writer took it
+    allocate(pqf(2, nt), spqf(2, nspq), npu(nt0), xi(nt), xist(nt0), caf(l1))
+    call read_array(pqf)
+    call read_array(spqf)
+    read(5, *) npu
+    call read_complexes(xi)
+    call read_complexes(caf)
+    xist = untouched
+    call output_beam_amplitudes(nt, pqf, xi, spqf, nt0, npu, xist)
+    call write_complex('XIST', xist)
+  end subroutine output_amplitudes_case
 
   !> The Gaunt coefficients PPP as ref-calc.f computes them.
   subroutine gaunt_table(lmax, ppp)

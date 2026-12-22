@@ -51,7 +51,7 @@ C  modules of the setup routines
       USE atomic_scattering, ONLY: legendre_product_integrals,
      +                             atomic_tmatrix,
      +                             accumulate_atomic_tmatrix
-      USE beam_selection, ONLY: select_beams
+      USE beam_selection, ONLY: select_beams, prepare_exit_beam
       USE bravais_layer, ONLY: sublattice_equivalences, lattice_sums,
      +                         bravais_layer_matrices, beams_ylm
       USE composite_layer, ONLY: copy_subplane_positions,
@@ -61,6 +61,25 @@ C  module of the layer stacking
 
       USE layer_stacking, ONLY: layer_doubling, combine_bulk_layers,
      +                          stack_layer
+
+C  module of the top layer and the outgoing amplitudes
+
+      USE surface_amplitudes, ONLY: top_layer_propagators,
+     +                              top_layer_multiple_scattering,
+     +                              top_layer_amplitudes,
+     +                              multiply_amplitudes,
+     +                              bravais_layer_amplitudes,
+     +                              sublayer_amplitudes,
+     +                              beam_intensities,
+     +                              output_beam_amplitudes
+
+C  module of the writer of fd.out, amp.out and the tensor files
+
+      USE leed_output, ONLY: write_spectrum_header, write_intensities,
+     +                       write_beam_amplitudes, open_tensor_file,
+     +                       write_tensor_energy,
+     +                       write_tensor_amplitudes,
+     +                       write_tensor_delimiter
 
 C  include parameter statements for dimensions etc
 
@@ -330,17 +349,17 @@ C  TMAT : storage array for site-specific atomic t-matrices including ATA
 
 C  variables for NEXIT loop
 
-C  subroutine decide
+C  subroutine prepare_exit_beam
 
 C  NEXIT: counter for all beams that a Tensor LEED calculation is
 C         required for: the incident beam and all (reversed) Tensor
 C         LEED output beams PQF(NPU).
 C  PSQ1,PSQ2: lateral momentum components of current beam NEXIT relative
 C         to last calculated "incident beam"
-C  AK21,AK31: momentum components the of incident beam for which
+C  EPT%k_parallel: momentum components the of incident beam for which
 C         layer diffraction matrices were last calculated
-C  EMERGE: set to 1 if current beam is non-evanescent outside crystal
-C  KNOWN: set to 1 if diffraction properties up to second layer are
+C  EMERGE: true if current beam is non-evanescent outside crystal
+C  KNOWN: true if diffraction properties up to second layer are
 C         already known from previous computation NEXIT (this one concerns
 C         only the case of off-normal incidence or the - currently
 C         unimplemented - construction of a superstructure not present in
@@ -348,10 +367,9 @@ C         the reference structure via Tensor LEED).
 
       INTEGER NEXIT
       REAL PSQ1,PSQ2
-      REAL AK21,AK31
-      INTEGER EMERGE,KNOWN
+      LOGICAL EMERGE,KNOWN
 
-C  subroutine beams
+C  subroutine select_beams
 
 C  NB   : beam set size used in computation
 C  PQ   : lateral momentum of actually used beams in atomic units
@@ -431,7 +449,7 @@ C  NLAY : dimension - number of sublayers in current composite_layer_matrices
 C  NLAY2,LMG,L2M: variable dimensions for composite_layer_matrices
 C  NTAU : number of different site types (t-matrices) in next composite_layer_matrices call
 C  TAUNO: ID of site type ISITE in current composite_layer_matrices (t-matrices are passed via LPS and TSF,
-C         contracted versions of STYPE and TMAT, to avoid unnecessary calls to TAUMAT)
+C         contracted versions of STYPE and TMAT, to avoid unnecessary calls to subplane_scattering)
 C  TSF  : temperature-corrected atomic t-matrices for use in composite_layer_matrices
 C         - contains only t-matrices actually used in next composite_layer_matrices
 C  LPS  : contains ID of t-matrix TSF(LPS(ISUB),...) belonging to subplane ISUB
@@ -505,17 +523,17 @@ C  for DBG calls too) - nomenclature: R/T = reflection/transmission,
 C  A/B = top/bottom bulk layer, P/M = exit to +/- x, P/M: incidence
 C  from +/-x
 C  S1,S2,S3,S4,PP,XS,JNT: used as working spaces (intermediate storage)
-C       in layer_doubling, combine_bulk_layers, stack_layer and ADREF2T
+C       in layer_doubling, combine_bulk_layers, stack_layer and top_layer_amplitudes
 C  PIVOT : Added 2021-08-30. Pivot part of matrix factorization.
 C          Calculated by GET_TOPLAY_MULTSCATT and used in ADREF2T
 C  REBELO: reflection matrix of crystal below current layer
 C  REABOV: reflection matrix after current layer stacking step
-C  ASV  : current interlayer vector for stack_layer and ADREF2T
+C  ASV  : current interlayer vector for stack_layer and top_layer_amplitudes
 C  EFSCAM,EFSCAP: storage arrays for effective scattering matrices of each
 C         stacked layer ISTACK - to be used later when retrieving the wave
 C         field inside the crystal for various incident beams
 C         Used as pointer to the correct array in subroutines (saves time & space)
-C  WK   : working space for ADREF2T
+C  WK   : working space for top_layer_amplitudes
 C  XI   : outgoing amplitudes from crystal, for current incident beam
 C  APLUS,AMINUS,ADOWN: for current incident beam, total wavefield
 C         impinging on current layer (towards +x), current layer (towards -x),
@@ -545,7 +563,7 @@ C         and impinging downwards, onto next layer (towards +x)
       COMPLEX XI,APLUS,AMINUS,ADOWN
       DIMENSION XI(MKNT),APLUS(MKNT),AMINUS(MKNT),ADOWN(MKNT)
 
-C  full dyn. output: rint and outxist
+C  full dyn. output: intensities and outgoing amplitudes
 
 C  AT   : outgoing intensities
 C  ATP  : intensities of requested output beams only, written to file no. 7 (fd.out)
@@ -561,7 +579,7 @@ C  Tensor component production, and output
 
 C  A0LM  : "initially incident spherical wave amplitudes (Bravais layer atom)"
 C  ALM   : "final incident spherical wave amplitudes (Bravais layer atom)"
-C  AEV,AOD: working space of final1 (even and odd lm-components of ALM)
+C  AEV,AOD: working space of bravais_layer_amplitudes (even and odd lm-components of ALM)
 
       COMPLEX A0LM,ALM
       DIMENSION A0LM(MLMMAX),ALM(MLMMAX)
@@ -594,7 +612,7 @@ C  NLMS IS DIMENSION OF CLM AS FUNCTION OF LMAX
 
 C  common blocks
 
-      COMMON E,AK21,AK31,VPI,TV,EMACH
+      COMMON E,VPI,TV,EMACH
       COMMON /SL/ARA1,ARA2,ARB1,ARB2,RBR1,RBR2,NL1,NL2
       COMMON /MS/LMAX,EPS,LITER
       COMMON /ADS/ASE,VPIS,VPIO,VV
@@ -743,9 +761,9 @@ C  copy the result into the arrays used by the remaining routines
       ENDDO
 
 C  ANY_TENS = 1 if a tensor is requested for any layer (2021-08-26
-C  Michele Riva). It decides whether ADREF2T recomputes the amplitudes
+C  Michele Riva). It decides whether top_layer_amplitudes recomputes the amplitudes
 C  for NEXIT > 0 and whether CYLM is computed for all beams before
-C  FINAL1.
+C  bravais_layer_amplitudes.
       ANY_TENS = 0
       DO ISTACK = 1, NSTACK
         IF (TENS(ISTACK).EQ.1) THEN
@@ -759,9 +777,9 @@ C open output files, write title and general information
 C*************************************************************
 
       OPEN(7,FILE='fd.out')
-      CALL HEAD(7,TITLE,NPUN,NPU,KNT,SPQF,KSYM)
+      CALL write_spectrum_header(7,TITLE,BMSET)
       OPEN(8,FILE='amp.out')
-      CALL HEAD(8,TITLE,NPUN,NPU,KNT,SPQF,KSYM)
+      CALL write_spectrum_header(8,TITLE,BMSET)
 
       IOUT = 11
       DO ISTACK = 1,NSTACK,1
@@ -769,7 +787,8 @@ C*************************************************************
           DO ISUB = 1,NSUB(LTYPE(ISTACK)),1
 
             OUTNO(ISTACK,ISUB) = IOUT
-            CALL OPENOUT(OUTNO(ISTACK,ISUB),LAYFILE(ISTACK,ISUB),IFORM)
+            CALL open_tensor_file(OUTNO(ISTACK,ISUB),
+     +                            LAYFILE(ISTACK,ISUB),IFORM)
             IOUT=IOUT+1
 
           ENDDO
@@ -951,6 +970,12 @@ C  begin loop over Tensor LEED output beams (incl. incident beam, NEXIT = 0)
 C  NEXIT
 C*****************************************************************
 
+C  energy and imaginary potential of EPT; prepare_exit_beam sets its
+C  k-parallel
+
+      EPT%energy = E
+      EPT%imaginary_potential = VPI
+
       DO NEXIT = 0, NT0,1
 
 C*************************************************************
@@ -961,11 +986,11 @@ C  mark 300: skip entire computation for current beam
 
 C*************************************************************
 
-      CALL DECIDE(NEXIT,KNOWN,EMERGE,PSQ1,PSQ2,AK2,AK3,AK21,AK31,
-     +            KSQ,AK2M,AK3M,NT0,RBR1,RBR2)
+      CALL prepare_exit_beam(EPT,NEXIT,AK2,AK3,KSQ,AK2M,AK3M,
+     +                       NT0,LAT,PSQ1,PSQ2,KNOWN,EMERGE,6)
 
-      IF (KNOWN.eq.1) GO TO 200
-      IF (EMERGE.eq.0) GO TO 300
+      IF (KNOWN) GO TO 200
+      IF (.NOT.EMERGE) GO TO 300
 
 C*************************************************************
 C  begin computation of scattering properties up to
@@ -975,7 +1000,8 @@ C*************************************************************
       write(6,*) "Compute layer diffraction matrices, NEXIT =", NEXIT
 
 C  choose appropriate beams
-      CALL SELECT_BEAMS(KNBS,KNB,SPQ,SPQF,KNT,NPU,NPUN,AK21,AK31,E,TST,
+      CALL SELECT_BEAMS(KNBS,KNB,SPQ,SPQF,KNT,NPU,NPUN,
+     &                  EPT%k_parallel(1),EPT%k_parallel(2),E,TST,
      &                  NB,PQ,PQF,NPUC,MPU,NT,NP)
 
 C  compute lattice sums
@@ -984,11 +1010,7 @@ C  (NLS = NL is necessary, cf. appendix B of Van Hove / Tong 1979)
       NLS = NL
 !     While the next call seems not to depend on the beams, it
 !     actually does via EPT (energy, k-parallel, imaginary potential),
-!     since AK21 is changed within DECIDE right above
-      EPT%energy = E
-      EPT%k_parallel(1) = AK21
-      EPT%k_parallel(2) = AK31
-      EPT%imaginary_potential = VPI
+!     whose k-parallel prepare_exit_beam may have changed above
       CALL  lattice_sums (FLMS,V,JJS,NL,NLS,DCUTS,LAT,LMAX,KLM,EPT)
 
 C*************************************************************
@@ -1218,7 +1240,7 @@ c          call OUTMAT(ROP,TOP,ROM,TOM,NOUT,NT)
 
       ENDDO  ! ILTYPE, loop through layers to construct R,T matrices
 
-C  FINAL1 needs CYLM for all NT beams. With KNBS > 1, bravais_layer_matrices
+C  bravais_layer_amplitudes needs CYLM for all NT beams. With KNBS > 1, bravais_layer_matrices
 C  and composite_layer_matrices leave only rows 1..NB of the last beam set
 C  (without the offset NA), so compute all NT rows here, if any
 C  tensor is requested. AMULT is working space.
@@ -1339,7 +1361,7 @@ C*************************************************************
 !     vacuum and top layer, as well as between top layer and the rest of
 !     the stack. These are necessary in ADREF2T to compute the actual
 !     amplitudes. The propagators are stored in WK.
-      CALL GET_TOPLAY_PROPAGATORS(WK, PQ, NT, ASV)
+      CALL top_layer_propagators(EPT, PQ, ASE, ASV, NT, WK)
 
 !     2021-08-26 Michele Riva: Also compute the complex multiple-scattering
 !     matrix between beams propagating right below the top layer and toward
@@ -1347,7 +1369,8 @@ C*************************************************************
 !     scattering of beam j (right below the top layer) into beam i after
 !     an infinite number of 'reflections' between the rest of the stack and
 !     the top layer from below, and propagated to right below the top layer
-      CALL GET_TOPLAY_MULTSCATT(RAPM, REABOV, WK, S1, PIVOT, NT, NEXIT)
+      CALL top_layer_multiple_scattering(RAPM, REABOV, WK, S1,
+     +                                   PIVOT, NT)
 
 C*************************************************************
 C  continue computation here if diffraction matrices up to 2nd
@@ -1384,8 +1407,9 @@ C*************************************************************
 !     the topmost layer is added on top of the stack, which up to now only
 !     included the substrate (bulk) and the rest of the 'surface' layers.
       IF ((NEXIT.EQ.0).OR.(ANY_TENS.EQ.1)) THEN
-        CALL ADREF2T (RAMP, TAPP, RAPM, TAMM, REABOV, S1, PIVOT, WK,
-     +                XI, NT, APLUS, AMINUS, ADOWN, BEAMIN)
+        CALL top_layer_amplitudes(RAMP, TAPP, TAMM, REABOV, S1, PIVOT,
+     +                            WK, XI, NT, APLUS, AMINUS, ADOWN,
+     +                            BEAMIN)
         CONTINUE
       ENDIF
 
@@ -1398,8 +1422,10 @@ C*************************************************************
 
 C  7 is output unit - file fd.out
 
-        CALL RINT_SIMPLE(NT,XI,AT,ATP,PQ,PQF,VV,THETA,FI,MPU,NPUC,EEV,
-     +                   AIDENT,1,XIST,7,8)
+        CALL beam_intensities(EPT,NT,XI,PQ,VV,THETA,FI,MPU,NPUC,
+     +                        AT,ATP,XIST)
+        CALL write_intensities(7,EEV,AIDENT,ATP(1:MPU))
+        CALL write_beam_amplitudes(8,EEV,AIDENT,XIST(1:MPU))
 
         DO ISTACK = 1,NSTACK,1
           IF (TENS(ISTACK).eq.1) THEN
@@ -1409,8 +1435,9 @@ C  7 is output unit - file fd.out
                 CAF(IL) = TMAT(STYPE(LTYPE(ISTACK),ISUB),IL)
               ENDDO
 
-              CALL OUTXIST(OUTNO(ISTACK,ISUB),IFORM,E,PQF,SPQF,
-     +                     NPU,NT0,NT,XI,XIST,L1,CAF)
+              CALL output_beam_amplitudes(NT,PQF,XI,SPQF,NT0,NPU,XIST)
+              CALL write_tensor_energy(OUTNO(ISTACK,ISUB),IFORM,E,VPIS,
+     +                                 VPIO,VV,CAF(1:L1),XIST(1:NT0))
 
             ENDDO
           END IF
@@ -1442,8 +1469,10 @@ C  known wave-field from above
 
           ENDDO
 
-          CALL MULTAMP_OPT(APLUS,AMINUS,EFSCAM(1,1,ISTACK),NT)
-          CALL MULTAMP_OPT(APLUS,ADOWN,EFSCAP(1,1,ISTACK),NT)
+          CALL multiply_amplitudes(APLUS, AMINUS,
+     +                             EFSCAM(:,:,ISTACK), NT)
+          CALL multiply_amplitudes(APLUS, ADOWN,
+     +                             EFSCAP(:,:,ISTACK), NT)
 
         END IF
 
@@ -1469,16 +1498,17 @@ C  produce ALM and output if desired
               ENDDO
             ENDDO
 
-            CALL FINAL1(ALM,A0LM,APLUS,AMINUS,CYLM,XODST,XEVST,
-     +                  IPLO,IPLE,LMAX,LMMAX,LOD,LEV,NT,LX,AEV,
-     +                  AOD,EMACH)
+            CALL bravais_layer_amplitudes(ALM,A0LM,APLUS,AMINUS,CYLM,
+     +                  XODST,XEVST,IPLO,IPLE,LMAX,LMMAX,LOD,LEV,NT,LX,
+     +                  AEV,AOD,EMACH)
 
             IF (NEXIT.eq.0) THEN
-              CALL OUTAMP(OUTNO(ISTACK,ISUB),IFORM,NEXIT,0.,
-     +                  0.,ALM,LMMAX,AK2,AK3)
+              CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB),
+     +                  IFORM,NEXIT,0.,0.,AK2,AK3,ALM(1:LMMAX))
             ELSE
-              CALL OUTAMP(OUTNO(ISTACK,ISUB),IFORM,NEXIT,PSQ(1,NEXIT),
-     +                  PSQ(2,NEXIT),ALM,LMMAX,AK2M(NEXIT),AK3M(NEXIT))
+              CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB),
+     +                  IFORM,NEXIT,PSQ(1,NEXIT),PSQ(2,NEXIT),
+     +                  AK2M(NEXIT),AK3M(NEXIT),ALM(1:LMMAX))
             END IF
 
           ELSE
@@ -1491,16 +1521,17 @@ C  produce ALM and output if desired
                 CAF(IL) = TMAT(STYPE(LTYPE(ISTACK),ISUB),IL)
               ENDDO
 
-              CALL FINALOV(TENSOV(1,1,1,LCOMP(LTYPE(ISTACK))),ALM,
-     +             APLUS,AMINUS,NT,ISUB,LMN,LMMAX,CAF,LMAX,LXM,E,VPI)
+              CALL sublayer_amplitudes(
+     +             TENSOV(:,:,:,LCOMP(LTYPE(ISTACK))),ALM,
+     +             APLUS,AMINUS,NT,ISUB,LMN,LMMAX,CAF,LMAX,LXM,EPT)
 
               IF (NEXIT.eq.0) THEN
-                CALL OUTAMP(OUTNO(ISTACK,ISUB),IFORM,NEXIT,0.,
-     +                  0.,ALM,LMMAX,AK2,AK3)
+                CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB),
+     +                  IFORM,NEXIT,0.,0.,AK2,AK3,ALM(1:LMMAX))
               ELSE
-                CALL OUTAMP(OUTNO(ISTACK,ISUB),IFORM,NEXIT,
-     +                      PSQ(1,NEXIT),PSQ(2,NEXIT),ALM,LMMAX,
-     +                      AK2M(NEXIT),AK3M(NEXIT))
+                CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB),
+     +                  IFORM,NEXIT,PSQ(1,NEXIT),PSQ(2,NEXIT),
+     +                  AK2M(NEXIT),AK3M(NEXIT),ALM(1:LMMAX))
               END IF
 
             ENDDO
@@ -1526,7 +1557,7 @@ C*************************************************************
       DO ISTACK = 1,NSTACK,1
         IF (TENS(ISTACK).eq.1) THEN
           DO ISUB = 1,NSUB(LTYPE(ISTACK)),1
-            CALL DELIMIT(OUTNO(ISTACK,ISUB),IFORM)
+            CALL write_tensor_delimiter(OUTNO(ISTACK,ISUB),IFORM)
           ENDDO
         END IF
       ENDDO

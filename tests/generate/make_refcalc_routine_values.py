@@ -41,7 +41,18 @@ composite layer of RTINV_SIMPLE) of n beams packed in buffers of mknt * mknt
 (n < mknt and n = mknt), at normal and oblique incidence, with one beam
 (the scalar branch of SUBRAS_BLAS), and for SUBRAS_BLAS also not converged
 within LITER, converged exactly at LITER, and EPS = 0 (the stdout, with the
-per-iteration lines, NO CONV and the stop, is compared as well). Phase shifts
+per-iteration lines, NO CONV and the stop, is compared as well). Of the top
+layer: GET_TOPLAY_PROPAGATORS (oblique incidence, an interlayer vector with
+lateral components, evanescent beams), and chained with it
+GET_TOPLAY_MULTSCATT and ADREF2T (NT < MKNT and NT = MKNT, the beam from
+vacuum IIN = 1 and IIN > 1, which leaves XI as it was, rows interchanged by
+CGETRF); MULTAMP_OPT; the tensor amplitudes: FINAL1 (rows interchanged by
+ZGE, matrices with zeros and entries below EMACH) and FINALOV (NLAYER 1 and
+more, LMN < MLMN, a |CAF| below 1e-6); DECIDE for a sequence of exit beams
+(incident, evanescent, known, unknown through a fractional beam, NEXIT = 1
+at oblique incidence; its stdout is compared); the intensities of
+RINT_SIMPLE (evanescent beams, NPUC = 0) and the beam search of OUTXIST (a
+beam that is not in the beam set, one that is in it twice). Phase shifts
 and beam lists are those of the tier-1 cases in tests/cases. Arrays are
 summarized by their count, a SHA-256 of their bits and their first values
 (harness/routine_blocks.py).
@@ -50,7 +61,8 @@ The results of the cases whose ids start with a key of LIVE_ARRAYS are
 live for the arrays it lists ("*": all, and the stdout): of the routines driven
 here only RSMF_SIMPLE (RA, TA), RTINV_SIMPLE (R_TOP, T_TOP, R_BOT, T_BOT,
 TSTORE), SUBRAS_BLAS, DBLGAS_MOD and DBGT_MOD call BLAS/LAPACK (CGETRF,
-CGETRS, CGEMM), and these results can differ in the last
+CGETRS, CGEMM; of the top layer GET_TOPLAY_MULTSCATT and ADREF2T, so all
+their arrays and those of ADREF2T are live, and only WK is stored), and these results can differ in the last
 bit between OpenBLAS and the reference BLAS (all other arrays, of these and
 of all other cases, are bit-identical under both; TAUMAT inverts with its
 own elimination, CXMTXT). values.json holds the other arrays of these cases
@@ -99,6 +111,7 @@ LIVE_ARRAYS = {
     "subras_": ("*",),
     "dblgas_": ("*",),
     "dbgt_": ("*",),
+    "toplay_": ("S1", "PIVOT", "AMP0", "AMP1", "AMP2", "XI"),
     }
 LMAX_RANGE = range(2, 19)  # the range of the DATA tables NCA and NLMS
 
@@ -841,6 +854,201 @@ _ZERO_DEL = ("tscatf_vibrating", "DEL_01", 14, 2)
 _NONZERO_DEL = ("tscatf_no_early_exit", "DEL_01", 0, 6)
 
 
+# the interlayer vector (bohr) and the distance top layer - vacuum ASE of the
+# top-layer cases
+_TOP_OBLIQUE = dict(fin=_IR, ev=100.0, angles=(20.0, 10.0), asd=(2.3, 1.7, -0.9), ase=3.1)
+_TOP_NORMAL = dict(fin=_IR, ev=100.0, angles=(0.0, 0.0), asd=(2.6, 0.0, 0.0), ase=2.0)
+_TOP_LOW = dict(fin=_IR, ev=20.0, angles=(30.0, 70.0), asd=(2.3, 1.7, -0.9), ase=3.1)
+
+
+def _random_complex(rng, size):
+    return (rng.uniform(-1, 1, size) + 1j * rng.uniform(-1, 1, size)).astype(np.complex64)
+
+
+def _top_stdin(name, n, mknt, setup, matrices=(), iins=()):
+    """The stdin of a top-layer case (TOPPROP or TOPLAY): the first n beams
+    of the beam list of setup["fin"]; matrices are RTOP_BELOW, RREST_ABOVE,
+    RA, TA, TAM and XI."""
+    ak2, ak3 = _k_parallel(setup["ev"], *setup["angles"])
+    calls = [str(len(iins)), " ".join(map(str, iins))] if name == "TOPLAY" else []
+    return [name, f"{n} {mknt}", *calls,
+            *map(_hex, [_crystal_energy(setup["ev"]), ak2, ak3, -_VPI,
+                        _F32(setup["ase"]), *setup["asd"]]),
+            *map(_hex, _beam_lines(setup["fin"])[1][:2 * n]),
+            *[line for m in matrices for line in _complex_lines(m)]]
+
+
+def _top_cases():
+    """The cases of the top layer and of MULTAMP_OPT."""
+    cases = [
+        ("topprop_oblique_packed", "GET_TOPLAY_PROPAGATORS, 9 beams in buffers for 12, "
+         "oblique incidence, lateral interlayer vector, ASE /= 0",
+         _top_stdin("TOPPROP", 9, 12, _TOP_OBLIQUE)),
+        ("topprop_evanescent", "GET_TOPLAY_PROPAGATORS, 25 beams at 20 eV, some of them "
+         "evanescent", _top_stdin("TOPPROP", 25, 25, _TOP_LOW)),
+    ]
+    rng = np.random.default_rng(101)
+    for ident, what, n, mknt, setup, reflection, iins in (
+            ("packed_oblique", "7 beams in buffers for 10, oblique incidence, IIN = 1 and 3",
+             7, 10, _TOP_OBLIQUE, 0.6, (1, 3)),
+            ("full_normal", "6 beams in buffers for 6, normal incidence, IIN = 1 and 2",
+             6, 6, _TOP_NORMAL, 0.6, (1, 2)),
+            ("pivoting", "8 beams in buffers for 9, strong reflection, so that CGETRF "
+             "interchanges rows, IIN = 4 and 1", 8, 9, _TOP_OBLIQUE, 3.0, (4, 1)),
+            ("single_beam", "one beam in buffers for 2, IIN = 1", 1, 2, _TOP_OBLIQUE, 0.6,
+             (1,))):
+        ra, ta, rb, tam = _layer_matrices(rng, n, reflection)
+        ram = _layer_matrices(rng, n, reflection)[0]
+        cases.append((f"toplay_{ident}", "GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT "
+                      f"and ADREF2T, {what}",
+                      _top_stdin("TOPLAY", n, mknt, setup,
+                                 [ram, rb, ra, ta, tam, _random_complex(rng, n)], iins)))
+    for ident, n, mknt in (("packed", 7, 10), ("single_beam", 1, 1)):
+        cases.append((f"multamp_{ident}", f"MULTAMP_OPT, {n} beams in buffers for {mknt}",
+                      ["MULTAMP", f"{n} {mknt}",
+                       *_complex_lines(_random_complex(rng, (n, n))),
+                       *_complex_lines(_random_complex(rng, n))]))
+    return cases
+
+
+def _final1_cases():
+    """The cases of FINAL1. The matrices have random entries, so ZGE
+    interchanges rows; the sparse case has zeros and entries below EMACH."""
+    cases = []
+    for seed, (ident, what, lmax, nt, sparse) in enumerate((
+            ("lmax4", "LMAX 4, 7 beams", 4, 7, False),
+            ("sparse", "LMAX 3, 5 beams, matrices with zeros and entries below EMACH",
+             3, 5, True),
+            ("lmax1", "LMAX 1, one beam", 1, 1, False))):
+        rng = np.random.default_rng(200 + seed)
+        lmmax = (lmax + 1)**2
+        lev = (lmax + 1) * (lmax + 2) // 2
+        matrices = []
+        for size in (lmmax - lev, lev):
+            matrix = _random_complex(rng, (size, size))
+            if sparse:
+                choice = rng.uniform(size=(size, size))
+                np.fill_diagonal(choice, 1.0)
+                matrix[choice < 0.25] = 0
+                matrix[(choice >= 0.25) & (choice < 0.5)] *= _F32(1.0e-7)
+            matrices.append(matrix)
+        values = [_random_complex(rng, nt), _random_complex(rng, nt),
+                  _random_complex(rng, nt * lmmax), *matrices]
+        cases.append((f"final1_{ident}", f"FINAL1 with ZGE and ZTU, {what}",
+                      ["FINAL1", f"{lmax} {nt}", _hex(_F32(1.0e-6)),
+                       *[line for m in values for line in _complex_lines(m)]]))
+    return cases
+
+
+def _finalov_cases():
+    """The cases of FINALOV; CAF of L = 1 is below the 1e-6 of the test, that
+    of L = 2 just above it."""
+    cases = []
+    for seed, (ident, what, lmax, nt, mknt, nsub, msub, layers) in enumerate((
+            ("three_sublayers", "three sublayers in arrays for four, NLAYER 1 to 3",
+             3, 5, 7, 3, 4, (1, 2, 3)),
+            ("full", "two sublayers in full arrays, NLAYER 2", 2, 4, 4, 2, 2, (2,)))):
+        rng = np.random.default_rng(300 + seed)
+        lmmax = (lmax + 1)**2
+        lmn = nsub * lmmax
+        caf = _random_complex(rng, lmax + 1)
+        caf[1] = _F32(6.0e-7) + 1j * _F32(5.0e-7)
+        caf[2] = _F32(1.5e-6)
+        values = [_random_complex(rng, 2 * lmn * nt), _random_complex(rng, nt),
+                  _random_complex(rng, nt), caf]
+        cases.append((f"finalov_{ident}", f"FINALOV, {what}, |CAF| below 1e-6 for L = 1",
+                      ["FINALOV", f"{lmax} {nt} {mknt} {lmn} {msub * lmmax}",
+                       str(len(layers)), " ".join(map(str, layers)),
+                       *map(_hex, [_crystal_energy(100.0), _VPI]),
+                       *[line for m in values for line in _complex_lines(m)]]))
+    return cases
+
+
+def _decide_stdin(ksq, ak, rbr, beams):
+    """DECIDE input: the incident k-parallel ak, the superlattice reciprocal
+    vectors rbr, and the exit beams as their momenta g (in units of rbr);
+    AK2M, AK3M = -(ak + g), as in ref-calc."""
+    rbr = [[_F32(x) for x in vec] for vec in rbr]
+    ak = [_F32(x) for x in ak]
+    momenta = [[-(ak[c] + (_F32(i) * rbr[0][c] + _F32(j) * rbr[1][c])) for i, j in beams]
+               for c in (0, 1)]
+    return ["DECIDE", str(len(beams)),
+            *map(_hex, [_F32(ksq), *ak, *rbr[0], *rbr[1], *momenta[0], *momenta[1]])]
+
+
+def _decide_cases():
+    """The cases of DECIDE. At normal incidence, the beams are (0, 0), known
+    ones, fractional ones (unknown), ones known from the last fractional one,
+    and evanescent ones. In the oblique cases, k-parallel is half a
+    reciprocal vector, so that the difference of the momenta of beam (0, 0)
+    to the incident one is a reciprocal vector: only NEXIT = 1 recomputes."""
+    rbr = ((2.2, 0.3), (-0.4, 1.9))
+    beams = [(0, 0), (1, 0), (0.5, 0), (1.5, -1), (7, 7), (-0.5, 1), (1, 1),
+             (0.9995, 0), (2.002, 0), (0.25, 0.5), (-1.75, 1.5),
+             # differs from (0.25, 0.5) by half of the second vector only
+             (0.25, 0),
+             # differ from (0.25, 0) by 5e-4 and 2e-3 of the second vector:
+             # just inside and outside the 1e-3 of DET2
+             (0.25, 0.0005), (0.25, 0.002)]
+    return [
+        ("decide_normal", "DECIDE at normal incidence: incident, known, fractional and "
+         "evanescent beams, and differences just inside and outside 1e-3",
+         _decide_stdin(30.0, (0.0, 0.0), rbr, beams)),
+        ("decide_oblique_ak2", "DECIDE at oblique incidence with AK3 = 0: NEXIT = 1 is "
+         "recomputed", _decide_stdin(30.0, (1.1, 0.0), ((2.2, 0.0), (0.0, 1.9)), beams[:7])),
+        ("decide_oblique_ak3", "DECIDE at oblique incidence with AK2 = 0: NEXIT = 1 is "
+         "recomputed", _decide_stdin(30.0, (0.0, 0.95), ((2.2, 0.0), (0.0, 1.9)),
+                                     beams[:7])),
+    ]
+
+
+def _rint_cases():
+    """The cases of the computation of RINT_SIMPLE: beams evanescent at 20 eV,
+    and requested beams with NPUC = 0."""
+    cases = []
+    for seed, (ident, what, ev, theta, fi) in enumerate((
+            ("oblique", "oblique incidence, 100 eV", 100.0, 20.0, 10.0),
+            ("evanescent", "oblique incidence at 20 eV with evanescent beams", 20.0,
+             30.0, 70.0),
+            ("normal", "normal incidence, 40 eV", 40.0, 0.0, 0.0))):
+        rng = np.random.default_rng(400 + seed)
+        n = 25
+        npuc = [1, 0, 25, 3, 3, 0, 12, 24]
+        pq = _beam_lines(_IR)[1][:2 * n]
+        cases.append((f"rint_{ident}", f"RINT_SIMPLE, {what}, requested beams with NPUC = 0",
+                      ["RINT", f"{n} {len(npuc)}",
+                       *map(_hex, [_crystal_energy(ev), _F32(_INNER_EV) / _HARTREE,
+                                   _F32(np.radians(theta)), _F32(np.radians(fi))]),
+                       *map(_hex, pq), *_complex_lines(_random_complex(rng, n)),
+                       " ".join(map(str, npuc))]))
+    return cases
+
+
+def _outxist_cases():
+    """The case of the beam search of OUTXIST: output beams found once, found
+    twice (the last one counts), not in the beam set (zero), and within and
+    outside the tolerance of 1e-6."""
+    rng = np.random.default_rng(500)
+    pqf = [(0, 0), (1, 0), (0, 1), (-1, 0), (0.5, 0.5), (1, 0), (0, -1), (0.25, 0)]
+    spqf = [(0, -1), (1, 0), (3, 3), (0.5, 0.5), (0, 0), (0.2500005, 0), (0.250002, 0),
+            (-1, 0), (1, 1)]
+    npu = [5, 2, 3, 4, 1, 6, 7, 9]
+    xi = _random_complex(rng, len(pqf))
+    return [("outxist_beam_search", "OUTXIST, output beams found once or twice in the beam "
+             "set, not in it, and within or outside 1e-6 of a beam",
+             ["OUTXIST", f"{len(pqf)} {len(npu)} {len(spqf)} 4", _hex(_crystal_energy(100.0)),
+              *[_hex(_F32(x)) for beam in [*pqf, *spqf] for x in beam],
+              " ".join(map(str, npu)), *_complex_lines(xi),
+              *_complex_lines(_random_complex(rng, 4))])]
+
+
+def _amplitude_cases():
+    """The cases of the routines of the top layer, the tensor amplitudes,
+    DECIDE, the intensities and the output beams."""
+    return [*_top_cases(), *_final1_cases(), *_finalov_cases(), *_decide_cases(),
+            *_rint_cases(), *_outxist_cases()]
+
+
 def build_legacy_driver(tl, workdir, flags):
     """Compile the legacy driver with the lib.tleed.f of the tree tl into
     workdir; return the executable."""
@@ -912,11 +1120,47 @@ def _check_pstemp_exit():
                                  f"{'an early exit' if zero else 'no early exit'}")
 
 
+def _check_amplitude_cases(exe, cases):
+    """Raise GeneratorError unless the cases of the top layer, the tensor
+    amplitudes, DECIDE, RINT_SIMPLE and OUTXIST show what they are for."""
+    blocks = {ident: read_blocks(run_driver(exe, stdin)) for ident, _, stdin in cases}
+    values = lambda ident, name: blocks[ident][0][name][1]
+    decide_text = "\n".join(blocks["decide_normal"][1])
+    checks = {
+        "toplay_pivoting interchanges rows": values("toplay_pivoting", "PIVOT")[:8]
+            != [str(i) for i in range(1, 9)],
+        "toplay_packed_oblique leaves XI for IIN > 1":
+            values("toplay_packed_oblique", "XI_02") != values("toplay_packed_oblique", "XI_01"),
+        "final1_lmax4 interchanges rows": any(
+            pivot not in ("0", str(i + 1))
+            for i, pivot in enumerate(values("final1_lmax4", "IPLE"))),
+        "finalov has a zero for |CAF| < 1e-6":
+            values("finalov_full", "ALM_01")[2:4] == ["00000000", "00000000"],
+        "decide_normal shows every message": all(
+            text in decide_text for text in ("incident beam", "can propagate",
+                                             "can't propagate", "not yet known",
+                                             "known from previous")),
+        "decide_oblique recomputes NEXIT = 1": all(
+            values(f"decide_oblique_{k}", "KNOWN_EMERGE")[2:4] == ["0", "1"]
+            for k in ("ak2", "ak3")),
+        "rint_evanescent has evanescent beams":
+            "00000000" in values("rint_evanescent", "AT")
+            and any(v != "00000000" for v in values("rint_evanescent", "AT")),
+        "outxist has a beam not in the set": "00000000" in values("outxist_beam_search",
+                                                                  "XIST"),
+        }
+    failed = [name for name, ok in checks.items() if not ok]
+    if failed:
+        raise GeneratorError(f"cases that do not show what they are for: {failed}")
+
+
 def _all_cases(run, exe):
     """CASES with the layer-stacking cases, after checking (with the legacy
     driver exe) that those of SUBRAS_BLAS converge or stop as intended."""
     stacking, outcomes = _stacking_cases()
-    cases = [*CASES, *stacking, _composite_stacking_case(exe)]
+    amplitudes = _amplitude_cases()
+    _check_amplitude_cases(exe, amplitudes)
+    cases = [*CASES, *stacking, _composite_stacking_case(exe), *amplitudes]
     for ident, _, stdin in stacking:
         if ident in outcomes:
             text = run_driver(exe, stdin)
