@@ -65010,7 +65010,7 @@
    "covers": "DECIDE at normal incidence: incident, known, fractional and evanescent beams, and differences just inside and outside 1e-3",
    "stdin": [
     "DECIDE",
-    "11",
+    "12",
     "41f00000",
     "00000000",
     "00000000",
@@ -65029,6 +65029,7 @@
     "c08cf0d9",
     "beb33334",
     "408e6667",
+    "bf0ccccd",
     "80000000",
     "be99999a",
     "be19999a",
@@ -65039,13 +65040,14 @@
     "be9985f1",
     "bf19c0ed",
     "bf833333",
-    "c014cccc"
+    "c014cccc",
+    "bd99999a"
    ],
    "expected": {
     "KNOWN_EMERGE": {
      "kind": "i4",
-     "n": 24,
-     "sha256": "39240d4828df3bf1a0b60ee6379170ee267747aa4a749794bee323f729c8b5b1",
+     "n": 26,
+     "sha256": "da16443677768827f3f1cf083e1dbc59955742db478b62739c56b3ccf3545d32",
      "head": [
       "0",
       "1",
@@ -65067,8 +65069,8 @@
     },
     "PSQ_AK": {
      "kind": "r4",
-     "n": 48,
-     "sha256": "5a264d6d58c797a46dc3a747b7342dbdfa9624a1ce9bd2586b89254253b0cb52",
+     "n": 52,
+     "sha256": "49f9a439b2789ec86955cbad1d6160e7edc3d9744b4d9ddab2697b402cd97698",
      "head": [
       "00000000",
       "00000000",
@@ -65090,8 +65092,8 @@
     },
     "STDOUT": {
      "kind": "txt",
-     "n": 22,
-     "sha256": "f78fc0930dc98c6f428f7ad66f7b11a520ff928e784f56eb515714b501f58e73",
+     "n": 24,
+     "sha256": "0d45ffb8727973acd6f6ad27e5bb882fac008468227729e62d93e62844d22f08",
      "head": [
       " Computation for incident beam started.",
       " Beam NEXIT =            1  can propagate in vacuum - computation required.",

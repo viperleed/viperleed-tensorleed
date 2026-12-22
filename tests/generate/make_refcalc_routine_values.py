@@ -985,7 +985,9 @@ def _decide_cases():
     to the incident one is a reciprocal vector: only NEXIT = 1 recomputes."""
     rbr = ((2.2, 0.3), (-0.4, 1.9))
     beams = [(0, 0), (1, 0), (0.5, 0), (1.5, -1), (7, 7), (-0.5, 1), (1, 1),
-             (0.9995, 0), (2.002, 0), (0.25, 0.5), (-1.75, 1.5)]
+             (0.9995, 0), (2.002, 0), (0.25, 0.5), (-1.75, 1.5),
+             # differs from (0.25, 0.5) by half of the second vector only
+             (0.25, 0)]
     return [
         ("decide_normal", "DECIDE at normal incidence: incident, known, fractional and "
          "evanescent beams, and differences just inside and outside 1e-3",
