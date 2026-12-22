@@ -33,10 +33,10 @@ below and switches the driver's calls over to them.
 | 8 | Remove the remaining COMMON blocks and `PARAM`; arrays sized from the input, per energy where it saves memory (number of beams in use, LMAX); driver in free form |
 | 9 | viperleed: for TensErLEED >= 3.0.0, no `PARAM` and no run-time compilation of `ref-calc`; writes the input-only sizes of section 5 into the input |
 
-Stages 1 to 6 are done: `READIN` and `READGEO` live in `leed_input` as
+Stages 1 to 7 are done: `READIN` and `READGEO` live in `leed_input` as
 `read_input` and `read_geometry`, their stdout echo in `leed_output`, and
 the driver copies what they return into its COMMON blocks and
-`PARAM`-sized arrays for the routines still in `lib.tleed.f`. The
+`PARAM`-sized arrays, which stage 8 removes. The
 energy-independent setup runs in `angular_coefficients` (`CAA`, `CLM`, the
 `(L,M)` permutations), `atomic_scattering` (`PPP`) and `bravais_layer`
 (`V`, `VL`, `JJS`, from the `lattice` type); the driver keeps its
@@ -72,8 +72,23 @@ private helper), `combine_bulk_layers` (`DBLGAS_MOD`) and `stack_layer`
 private procedure. They take an `energy_point`, and `layer_doubling` the
 `control` type for `EPS` and `LITER`; the matrices stay packed buffers
 (section 4.2). The routine tests of
-`tests/tier1/test_refcalc_routines.py` cover them. No routine left in
-`lib/lib.tleed.f` calls a ported one.
+`tests/tier1/test_refcalc_routines.py` cover them.
+
+Stage 7 puts the top layer and everything after it into three modules.
+`surface_amplitudes` holds `top_layer_propagators`
+(`GET_TOPLAY_PROPAGATORS`, on top of `plane_wave_propagators` of
+`layer_stacking`), `top_layer_multiple_scattering`
+(`GET_TOPLAY_MULTSCATT`), `top_layer_amplitudes` (`ADREF2T`),
+`multiply_amplitudes` (`MULTAMP_OPT`), the intensities
+`beam_intensities` (`RINT_SIMPLE`), the selection
+`output_beam_amplitudes` of the amplitudes that the tensor files hold
+(part of `OUTXIST`), and the tensor amplitudes
+`bravais_layer_amplitudes` (`FINAL1`, with `ZGE` and `ZTU` as private
+helpers) and `sublayer_amplitudes` (`FINALOV`). `beam_selection` gains
+`prepare_exit_beam` (`DECIDE`), and `leed_output` the writers of
+`fd.out`, `amp.out` and the tensor files. The routine tests cover the
+computing routines, and `lib/lib.tleed.f` holds no routine that `ref-calc`
+calls.
 
 ## 2. Target files and modules
 
@@ -86,14 +101,14 @@ Makefile in dependency order (modules first).
 | `lib/constants.f90` | `constants` | physical and numerical constants: `bohr`, `hartree`, `memach` (the `PARAMETER`s of `src/GLOBAL`), `pi` (the legacy single-precision literal) | 3 |
 | `lib/leed_types.f90` | `leed_types` | derived types replacing the COMMON blocks and the `PARAM` sizes (section 4) | created 2, extended by each later stage |
 | `lib/leed_input.f90` | `leed_input` | reader: parses the input on stdin into `leed_types` | 2 |
-| `lib/leed_output.f90` | `leed_output` | writer: stdout log, `fd.out`, `amp.out`, tensor files | created 2 (input echo), files 7 |
+| `lib/leed_output.f90` | `leed_output` | writer: stdout log, `fd.out`, `amp.out`, tensor files | created 2 (input echo), files 7, done |
 | `lib/angular_coefficients.f90` | `angular_coefficients` | Clebsch-Gordan/Gaunt coefficients, factorials, index tables | 3 |
 | `lib/atomic_scattering.f90` | `atomic_scattering` | phase shifts to temperature-dependent atomic t-matrices | 3 (`CPPP`), 4, done |
-| `lib/beam_selection.f90` | `beam_selection` | beams in use at an energy; exit-beam bookkeeping of the tensor loop | 4, done (`select_beams`), 7 (`DECIDE`) |
+| `lib/beam_selection.f90` | `beam_selection` | beams in use at an energy; exit-beam bookkeeping of the tensor loop | 4, done (`select_beams`), 7, done (`prepare_exit_beam`) |
 | `lib/bravais_layer.f90` | `bravais_layer` | lattice sums and reflection/transmission of Bravais layers | 3 (`SLIND`), 4, done |
 | `lib/composite_layer.f90` | `composite_layer` | Beeby inversion for composite layers, interlayer propagators, tensor storage | 5, done |
-| `lib/layer_stacking.f90` | `layer_stacking` | layer doubling for the bulk, stacking of the layers above it | 6 |
-| `lib/surface_amplitudes.f90` | `surface_amplitudes` | top layer, outgoing amplitudes, intensities, tensor amplitudes | 7 |
+| `lib/layer_stacking.f90` | `layer_stacking` | layer doubling for the bulk, stacking of the layers above it | 6, done |
+| `lib/surface_amplitudes.f90` | `surface_amplitudes` | top layer, outgoing amplitudes, intensities, tensor amplitudes | 7, done |
 | `src/ref-calc.f` | program `LEED` | driver, fixed form; gains `use` statements as stages land | every stage |
 | `src/refcalc.f90` | program `refcalc` | free-form driver replacing `src/ref-calc.f` | 8 |
 
@@ -101,13 +116,12 @@ Makefile in dependency order (modules first).
 
 ## 3. Routine map
 
-`LEED` calls every routine of `lib/lib.tleed.f` directly or indirectly
-except `DEBWAL` and `ZSU`; these two are not ported and leave the library in
-stage 8. `delta` (`src/delta.f`, `lib/lib.delta.f`) uses `TSCATF`,
-`PSTEMP`, `BESSEL` and `CPPP` and no other routine of the library. These
-four stay textually unchanged in `lib/lib.tleed.f` for `delta` (guarded by
-`tests/tier1/test_delta.py`); `ref-calc` gets its own module versions. Every
-other routine leaves `lib/lib.tleed.f` when it is ported. `lib/lib.tleed.f`
+`lib/lib.tleed.f` holds only `TSCATF`, `PSTEMP`, `BESSEL` and `CPPP`, which
+`delta` (`src/delta.f`, `lib/lib.delta.f`) uses, and `DEBWAL` and `ZSU`,
+which nothing calls; the latter two are not ported and leave the library in
+stage 8. The four routines of `delta` stay textually unchanged (guarded by
+`tests/tier1/test_delta.py`); `ref-calc` has its own module versions. Every
+other legacy routine left the library when it was ported. `lib/lib.tleed.f`
 never `use`s a module.
 
 Column "I/O" marks routines that read or write files; their I/O moves to
@@ -155,22 +169,22 @@ Column "I/O" marks routines that read or write files; their I/O moves to
 | `SUBRAS_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `layer_doubling`; takes an `energy_point` and the `control` type (`/MS/`: `EPS`, `LITER`); the propagators come from the private `plane_wave_propagators`, which `DBGT_MOD` and `DBLGAS_MOD` share; the `LITER` check before the convergence check, the stop, and the messages on stdout are kept |
 | `TLRTA_BLAS` | `lib.tleed.f` | `layer_stacking` | 6, done | `doubling_step` (private) |
 | `DBGT_MOD` | `lib.tleed.f` | `layer_stacking` | 6, done | `stack_layer`; takes an `energy_point`; the propagators come from `plane_wave_propagators`; the explicit triple loops stay loops (the `CGEMV`/`CGEMM` replacements the legacy comments suggest change bits); `S1`, `S2` are the explicit sections `efscam(:,:,istack)`, `efscap(:,:,istack)`; `TA1` stays overwritten (`LEED` reloads `TAPP` before the next use) |
-| `DECIDE` | `lib.tleed.f` | `beam_selection` | 7 | sets the k-parallel of blank COMMON; message on stdout |
-| `GET_TOPLAY_PROPAGATORS` | `lib.tleed.f` | `surface_amplitudes` | 7 | |
-| `GET_TOPLAY_MULTSCATT` | `lib.tleed.f` | `surface_amplitudes` | 7 | called with 7 arguments, declared with 6 |
-| `ADREF2T` | `lib.tleed.f` | `surface_amplitudes` | 7 | |
-| `MULTAMP_OPT` | `lib.tleed.f` | `surface_amplitudes` | 7 | |
-| `RINT_SIMPLE` | `lib.tleed.f` | `surface_amplitudes`, output to `leed_output` | 7 | I/O: writes `fd.out`, `amp.out` |
-| `FINAL1` | `lib.tleed.f` | `surface_amplitudes` | 7 | |
-| `ZGE` | `lib.tleed.f` | `surface_amplitudes` | 7 | |
-| `ZTU` | `lib.tleed.f` | `surface_amplitudes` | 7 | |
+| `DECIDE` | `lib.tleed.f` | `beam_selection` | 7, done | `prepare_exit_beam`; sets the k-parallel of an `energy_point` instead of blank COMMON; messages on stdout through `leed_output` |
+| `GET_TOPLAY_PROPAGATORS` | `lib.tleed.f` | `surface_amplitudes` | 7, done | `top_layer_propagators`; calls `plane_wave_propagators` of `layer_stacking`; takes the imaginary potential from the energy point (section 4.1) |
+| `GET_TOPLAY_MULTSCATT` | `lib.tleed.f` | `surface_amplitudes` | 7, done | `top_layer_multiple_scattering`; `CGETRF`; without the unused seventh argument of the legacy call (section 4.2) |
+| `ADREF2T` | `lib.tleed.f` | `surface_amplitudes` | 7, done | `top_layer_amplitudes`; `CGETRS`; the unused `RAM` is gone; `xi` is set only for incident beam 1, otherwise left unchanged |
+| `MULTAMP_OPT` | `lib.tleed.f` | `surface_amplitudes` | 7, done | `multiply_amplitudes` |
+| `RINT_SIMPLE` | `lib.tleed.f` | `surface_amplitudes`, output to `leed_output` | 7, done | `beam_intensities`; `write_intensities`, `write_beam_amplitudes`; the path for `NPNCH = 0`, never taken, is gone |
+| `FINAL1` | `lib.tleed.f` | `surface_amplitudes` | 7, done | `bravais_layer_amplitudes` |
+| `ZGE` | `lib.tleed.f` | `surface_amplitudes` | 7, done | `eliminate` (private); not replaced by LAPACK |
+| `ZTU` | `lib.tleed.f` | `surface_amplitudes` | 7, done | `solve_eliminated` (private); not replaced by LAPACK |
 | `ZSU` | `lib.tleed.f` | none | removed 8 | unused |
-| `FINALOV` | `lib.tleed.f` | `surface_amplitudes` | 7 | |
-| `HEAD` | `lib.tleed.f` | `leed_output` | 7 | I/O: headers of `fd.out`, `amp.out` |
-| `OPENOUT` | `lib.tleed.f` | driver (opening), `leed_output` | 7 | I/O: opens the tensor files |
-| `OUTAMP` | `lib.tleed.f` | `leed_output` | 7 | I/O: tensor files |
-| `OUTXIST` | `lib.tleed.f` | `leed_output` | 7 | I/O: tensor files |
-| `DELIMIT` | `lib.tleed.f` | `leed_output` | 7 | I/O: tensor files |
+| `FINALOV` | `lib.tleed.f` | `surface_amplitudes` | 7, done | `sublayer_amplitudes`; takes an `energy_point` |
+| `HEAD` | `lib.tleed.f` | `leed_output` | 7, done | `write_spectrum_header`; I/O: headers of `fd.out`, `amp.out` |
+| `OPENOUT` | `lib.tleed.f` | `leed_output` | 7, done | `open_tensor_file`, called by the driver; I/O: opens the tensor files |
+| `OUTAMP` | `lib.tleed.f` | `leed_output` | 7, done | `write_tensor_amplitudes`; I/O: tensor files |
+| `OUTXIST` | `lib.tleed.f` | `leed_output`, selection in `surface_amplitudes` | 7, done | `write_tensor_energy`, after `output_beam_amplitudes` (the last matching beam counts); I/O: tensor files |
+| `DELIMIT` | `lib.tleed.f` | `leed_output` | 7, done | `write_tensor_delimiter`; I/O: tensor files |
 
 ## 4. COMMON blocks and storage association
 
@@ -179,13 +193,14 @@ from COMMON as arguments or derived-type components. As long as a legacy
 caller remains, it passes its COMMON members as actual arguments; a block
 disappears with its last legacy user, and stage 8 removes the driver's
 declarations. No COMMON block is initialised by `DATA`, and none is
-overlaid by `EQUIVALENCE`.
+overlaid by `EQUIVALENCE`. The declarations listed below are those of the
+legacy code; of these program units only `LEED` is left.
 
 ### 4.1 COMMON blocks
 
 | Block | Declared in (members) | Becomes |
 |---|---|---|
-| blank COMMON | `LEED` (`E,AK21,AK31,VPI,TV,EMACH`); `GET_TOPLAY_PROPAGATORS` (`E,AK2,AK3`); `DBGT_MOD`, `DBLGAS_MOD`, `GHD`, `GHMAT`, `RTINV_SIMPLE`, `SUBRAS_BLAS`, `TAUMAT` (`E,AK2,AK3,VPI`); `RSMF_SIMPLE` (`E,AK2,AK3,VPI,TV`); `RINT_SIMPLE` (`E,CK2,CK3,VPI`); `FMAT` (`E,AK,VPI` with `AK(2)`) | `leed_types`: energy point (energy, k-parallel of the incident beam for which the layer matrices are computed, imaginary inner potential); `TV` a cell-area argument of `RSMF_SIMPLE`; `EMACH` the named constant `MEMACH` |
+| blank COMMON | `LEED` (`E,AK21,AK31,VPI,TV,EMACH`, now `E,VPI,TV,EMACH`); `GET_TOPLAY_PROPAGATORS` (`E,AK2,AK3`); `DBGT_MOD`, `DBLGAS_MOD`, `GHD`, `GHMAT`, `RTINV_SIMPLE`, `SUBRAS_BLAS`, `TAUMAT` (`E,AK2,AK3,VPI`); `RSMF_SIMPLE` (`E,AK2,AK3,VPI,TV`); `RINT_SIMPLE` (`E,CK2,CK3,VPI`); `FMAT` (`E,AK,VPI` with `AK(2)`) | `leed_types`: energy point (energy, k-parallel of the incident beam for which the layer matrices are computed, imaginary inner potential); `TV` a cell-area argument of `RSMF_SIMPLE`; `EMACH` the named constant `MEMACH` |
 | `/SL/` | `LEED`, `READIN`, `GHD`, `GHMAT` (`ARA1,ARA2,ARB1,ARB2,RBR1,RBR2,NL1,NL2`); `FMAT`, `SLIND`, `TAUMAT` (`BR1,BR2,AR1,AR2,RAR1,RAR2,NL1,NL2`) | `leed_types`: lattice (substrate and superlattice vectors, superlattice reciprocal vectors, `NL1`, `NL2`) |
 | `/MS/` | `LEED`, `READIN`, `RSMF_SIMPLE`, `SUBRAS_BLAS` (`LMAX,EPS,LITER`); `RTINV_SIMPLE` (`LMAX,EPS1,LITER`) | `leed_types`: control parameters |
 | `/ADS/` | `LEED`, `GET_TOPLAY_PROPAGATORS`, `OUTXIST`, `READIN` (`ASE,VPIS,VPIO,VV`) | `leed_types`: `ASE`, `VPIS`, `VPIO` with the inner potential; `VV` (real inner potential at the current energy) with the energy point |
@@ -200,12 +215,14 @@ Hazards of each block:
   (legal only for blank COMMON). `FMAT` declares `AK(2)` and so reads the
   two k-parallel scalars `AK2`, `AK3` of the other routines as one array:
   the port passes k-parallel as a two-component array to every routine.
-  `LEED` names the COMMON k-parallel `AK21`, `AK31` and has *local* `AK2`,
-  `AK3` for the true incident beam; `DECIDE` sets `AK21`, `AK31` to the
-  k-parallel for which the layer matrices are computed next (the incident
-  beam, or the reversed exit beam `NEXIT` of the tensor loop), so `AK2` in
-  the library is not `AK2` in the driver. `RINT_SIMPLE` calls the same storage `CK2`,
-  `CK3` and has a local `AK`. `TV` in the blank COMMON (set by `LEED` to
+  The legacy `LEED` names the COMMON k-parallel `AK21`, `AK31` and has
+  *local* `AK2`, `AK3` for the true incident beam; `DECIDE` sets `AK21`,
+  `AK31` to the k-parallel for which the layer matrices are computed next
+  (the incident beam, or the reversed exit beam `NEXIT` of the tensor loop),
+  so `AK2` in the library is not `AK2` in the driver. In the port that
+  k-parallel is the one of the driver's `energy_point`, set by
+  `prepare_exit_beam`; `AK2`, `AK3` stay the incident beam. `RINT_SIMPLE`
+  calls the same storage `CK2`, `CK3` and has a local `AK`. `TV` in the blank COMMON (set by `LEED` to
   the overlayer or substrate cell area before each `RSMF_SIMPLE` call) is
   another variable than `TV` of `/MPT/` in `RTINV_SIMPLE`. `EMACH` is set
   by `LEED` and read by no routine through COMMON.
@@ -218,8 +235,10 @@ Hazards of each block:
 - **`/MS/`.** `RTINV_SIMPLE` names `EPS` `EPS1`; `RTINV_SIMPLE` and
   `RSMF_SIMPLE` use only `LMAX`.
 - **`/ADS/`.** `VPIS` and `VPIO` are both set to `VPI` by `READIN` and
-  written to the tensor files by `OUTXIST`; `GET_TOPLAY_PROPAGATORS` reads
-  `ASE` and `VPIO`.
+  written to the tensor files (`write_tensor_energy`). The legacy
+  `GET_TOPLAY_PROPAGATORS` read `ASE` and `VPIO`; `top_layer_propagators`
+  takes `ASE` as an argument and the imaginary potential of the energy point,
+  which the reader sets from the same value.
 - **`/INPOT/`.** `READIN` reads `EM`, `C1`...`C8` only for phase-shift
   format 2; for format 1 it reads `C1`...`C4` and leaves `EM`, `C5`...`C8`
   undefined. `LEED` branches on the sign of `EM` (`IF (EM) 140,120,110`) to
@@ -290,9 +309,9 @@ Hazards of each block:
   - `EFSCAM`, `EFSCAP(MKNT,MKNT,MNSTACK)`: `LEED` passes
     `EFSCAM(1,1,ISTACK)` and `EFSCAP(1,1,ISTACK)` to `DBGT_MOD` (`S1(N,N)`,
     `S2(N,N)`) and to `MULTAMP_OPT` (`MATRIX(N,N)`): one stack slice,
-    packed with leading dimension `NT`. `stack_layer` takes the explicit
-    sections `efscam(:,:,istack)` and `efscap(:,:,istack)`; only
-    `MULTAMP_OPT` is still passed the element.
+    packed with leading dimension `NT`. `stack_layer` and
+    `multiply_amplitudes` take the explicit sections `efscam(:,:,istack)` and
+    `efscap(:,:,istack)`.
   - `PQ(2,NT)`: `RTINV_SIMPLE` passes `PQ(1,1+NA)` to `GHMAT`, which
     declares `PQ(2)`: the k-parallel offset of the first beam of the
     current beam set.
@@ -310,10 +329,11 @@ Hazards of each block:
   to `work(l2m,l2m)` as one buffer, in the same way. `TG(2,LM2N)`, the
   work vector `S(LMS)` of `GHMAT`, is declared as a vector `tg(2*lm2n)`, so
   that only the length differs.
-- **Argument-count mismatch.** `LEED` calls `GET_TOPLAY_MULTSCATT` with 7
-  arguments (`..., NT, NEXIT`); the routine declares 6. The port's explicit
-  interface removes the extra argument; behaviour is unchanged since the
-  routine never sees it.
+- **Argument-count mismatch.** The legacy `LEED` calls
+  `GET_TOPLAY_MULTSCATT` with 7 arguments (`..., NT, NEXIT`); the routine
+  declares 6. The explicit interface of `top_layer_multiple_scattering`
+  removes the extra argument; behaviour is unchanged since the routine never
+  saw it.
 
 ## 5. Sizes and the input-only values
 
@@ -336,7 +356,7 @@ results or parsing. `LEED` copies them from `PARAM` at start-up
 |---|---|
 | `IDEG` (`MIDEG`) | `READIN` to `SLIND` (`JJS(NL,IDEG)`) and `FMAT` (sector sum over `IDEG` sublattice orientations, `SCC`, `SA`) |
 | `NL1`, `NL2` (`MNL1`, `MNL2`) | `/SL/`; `SLIND`'s coset grid; `READIN` reads `NL1*NL2` beam sets |
-| `NPUN` (`MNPUN`) | `READIN` reads `NPU(1:NPUN)`; `HEAD` (headers of `fd.out`, `amp.out`) and `BEAMS`; `NT0 = MNT0`, equal to it, is the number of exit beams of the tensor loop in `LEED` and the length of `XIST` written by `OUTXIST` |
+| `NPUN` (`MNPUN`) | `READIN` reads `NPU(1:NPUN)`; `write_spectrum_header` (headers of `fd.out`, `amp.out`) and `select_beams`; `NT0 = MNT0`, equal to it, is the number of exit beams of the tensor loop in `LEED` and the length of `XIST` written by `write_tensor_energy` |
 | `NPSI` (`MNPSI`) | `READIN`'s phase-shift energy loops, and so where `READGEO` starts reading |
 
 For TensErLEED >= 3.0.0 the input carries these values in three records,
@@ -396,7 +416,8 @@ change.
   in a comment where it helps to compare with the legacy code and the
   TensErLEED paper (Blum and Heinz, Comput. Phys. Commun. 134, 392 (2001)).
 - **I/O.** Only `leed_input` reads and only `leed_output` writes. The
-  driver opens and closes every file; reader and writer routines take the
+  driver opens and closes every file (the tensor files through
+  `open_tensor_file` of `leed_output`); reader and writer routines take the
   unit number as an argument (stdin and stdout included), so no unit number
   is shared implicitly. A computational routine may call a writer routine
   at the point where the legacy code wrote, to keep the legacy order of the
@@ -426,9 +447,12 @@ Choices made here:
 2. `BEAMS` in stage 4 (first stage running the per-energy computation),
    as `select_beams` in `beam_selection`; `DECIDE` in stage 7 with the
    exit-beam loop of the tensor output. Settled for stage 4: `BEAMS` does
-   not call `DECIDE`, and `select_beams` is self-contained. Open for stage
-   7: `DECIDE` joins `beam_selection` and then sets the k-parallel of an
-   `energy_point` instead of blank COMMON.
+   not call `DECIDE`, and `select_beams` is self-contained. Settled for
+   stage 7: `DECIDE` is `prepare_exit_beam` in `beam_selection` and sets the
+   k-parallel of the driver's `energy_point` instead of blank COMMON. The
+   driver sets the point's energy and imaginary potential before the loop
+   over the exit beams; the point is left unchanged for a beam whose layer
+   matrices are already known and for an evanescent one.
 3. `CPPP` in stage 3 (called once before the energy loop), `TSCATF`,
    `PSTEMP`, `BESSEL` in stage 4.
 4. `SPHRM_MOD` in `bravais_layer` (stage 4), as `spherical_harmonics`. The

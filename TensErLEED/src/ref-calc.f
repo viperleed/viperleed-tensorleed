@@ -369,7 +369,7 @@ C         the reference structure via Tensor LEED).
       REAL PSQ1,PSQ2
       LOGICAL EMERGE,KNOWN
 
-C  subroutine beams
+C  subroutine select_beams
 
 C  NB   : beam set size used in computation
 C  PQ   : lateral momentum of actually used beams in atomic units
@@ -449,7 +449,7 @@ C  NLAY : dimension - number of sublayers in current composite_layer_matrices
 C  NLAY2,LMG,L2M: variable dimensions for composite_layer_matrices
 C  NTAU : number of different site types (t-matrices) in next composite_layer_matrices call
 C  TAUNO: ID of site type ISITE in current composite_layer_matrices (t-matrices are passed via LPS and TSF,
-C         contracted versions of STYPE and TMAT, to avoid unnecessary calls to TAUMAT)
+C         contracted versions of STYPE and TMAT, to avoid unnecessary calls to subplane_scattering)
 C  TSF  : temperature-corrected atomic t-matrices for use in composite_layer_matrices
 C         - contains only t-matrices actually used in next composite_layer_matrices
 C  LPS  : contains ID of t-matrix TSF(LPS(ISUB),...) belonging to subplane ISUB
@@ -563,7 +563,7 @@ C         and impinging downwards, onto next layer (towards +x)
       COMPLEX XI,APLUS,AMINUS,ADOWN
       DIMENSION XI(MKNT),APLUS(MKNT),AMINUS(MKNT),ADOWN(MKNT)
 
-C  full dyn. output: rint and outxist
+C  full dyn. output: intensities and outgoing amplitudes
 
 C  AT   : outgoing intensities
 C  ATP  : intensities of requested output beams only, written to file no. 7 (fd.out)
@@ -579,7 +579,7 @@ C  Tensor component production, and output
 
 C  A0LM  : "initially incident spherical wave amplitudes (Bravais layer atom)"
 C  ALM   : "final incident spherical wave amplitudes (Bravais layer atom)"
-C  AEV,AOD: working space of final1 (even and odd lm-components of ALM)
+C  AEV,AOD: working space of bravais_layer_amplitudes (even and odd lm-components of ALM)
 
       COMPLEX A0LM,ALM
       DIMENSION A0LM(MLMMAX),ALM(MLMMAX)
