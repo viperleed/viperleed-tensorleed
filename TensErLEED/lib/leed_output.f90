@@ -1,5 +1,6 @@
 !> \file leed_output.f90
-!! \brief Writer of ref-calc: messages of the input reader.
+!! \brief Writer of ref-calc: messages of the input reader and of the loop
+!! over the exit beams.
 !!
 !! Every routine takes the unit to write to; the unit is opened by the
 !! caller.
@@ -22,6 +23,9 @@ module leed_output
   public :: write_inner_potential_header, write_phase_shift_coefficients
   public :: write_phase_shift_file_title, write_phase_shift_parameters
   public :: write_first_phase_shifts, write_end_of_input
+  public :: write_incident_beam, write_exit_beam_propagates
+  public :: write_exit_beam_unknown, write_exit_beam_known
+  public :: write_exit_beam_evanescent
 
 contains
 
@@ -221,4 +225,45 @@ contains
 
     write (unit, '(/)')
   end subroutine write_end_of_input
+
+  !> Log that the computation for the incident beam starts.
+  subroutine write_incident_beam(unit)
+    integer, intent(in) :: unit
+
+    write (unit, *) "Computation for incident beam started."
+  end subroutine write_incident_beam
+
+  !> Log that an exit beam of the tensor calculation propagates in vacuum.
+  subroutine write_exit_beam_propagates(unit, nexit)
+    integer, intent(in) :: unit
+    integer, intent(in) :: nexit  !< number of the exit beam
+
+    write (unit, *) "Beam NEXIT = ", nexit, " can propagate in vacuum", &
+                    " - computation required."
+  end subroutine write_exit_beam_propagates
+
+  !> Log that the layer matrices have to be computed for the exit beam.
+  subroutine write_exit_beam_unknown(unit)
+    integer, intent(in) :: unit
+
+    write (unit, *) "Scattering matrices not yet known", &
+                    " - recompute entire scattering."
+  end subroutine write_exit_beam_unknown
+
+  !> Log that the layer matrices of an earlier beam serve the exit beam.
+  subroutine write_exit_beam_known(unit)
+    integer, intent(in) :: unit
+
+    write (unit, *) "Scattering matrices known from previous beams", &
+                    " - only compute incoming amplitudes."
+  end subroutine write_exit_beam_known
+
+  !> Log that an exit beam is skipped.
+  subroutine write_exit_beam_evanescent(unit, nexit)
+    integer, intent(in) :: unit
+    integer, intent(in) :: nexit  !< number of the exit beam
+
+    write (unit, *) "Beam NEXIT = ", nexit, " can't propagate at ", &
+                    "current energy - skip computation."
+  end subroutine write_exit_beam_evanescent
 end module leed_output

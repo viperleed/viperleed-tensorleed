@@ -80,7 +80,7 @@ program refcalc_routines_driver
                                   matrix_coefficients
   use atomic_scattering, only: legendre_product_integrals, atomic_tmatrix, &
                                accumulate_atomic_tmatrix
-  use beam_selection, only: select_beams
+  use beam_selection, only: select_beams, prepare_exit_beam
   use bravais_layer, only: sublattice_equivalences, lattice_sums, &
                            spherical_harmonics, bravais_layer_matrices, &
                            beams_ylm
@@ -1006,10 +1006,13 @@ contains
   !! place for the next, as in the NEXIT loop of ref-calc. Prints the results
   !! after every call; what DECIDE writes to stdout stays in the output.
   subroutine exit_beam_case()
-    integer :: nt0, nexit, known, emerge
-    real(sp) :: ksq, ak2, ak3, ak21, ak31, psq1, psq2, rbr1(2), rbr2(2)
+    integer :: nt0, nexit
+    logical :: known, emerges
+    real(sp) :: ksq, ak2, ak3, psq1, psq2, rbr1(2), rbr2(2)
     real(sp), allocatable :: ak2m(:), ak3m(:), out(:, :)
     integer, allocatable :: flags(:, :)
+    type(energy_point) :: point
+    type(lattice) :: lat
 
     read(5, *) nt0
     ksq = read_real()
@@ -1017,20 +1020,19 @@ contains
     ak3 = read_real()
     call read_reals(rbr1)
     call read_reals(rbr2)
+    lat%superlattice_reciprocal(:, 1) = rbr1
+    lat%superlattice_reciprocal(:, 2) = rbr2
     allocate(ak2m(nt0), ak3m(nt0), out(4, 0:nt0), flags(2, 0:nt0))
     call read_reals(ak2m)
     call read_reals(ak3m)
-    known = -7
-    emerge = -7
     psq1 = 7.0_sp
     psq2 = -7.0_sp
-    ak21 = 7.0_sp
-    ak31 = -7.0_sp
+    point%k_parallel = [7.0_sp, -7.0_sp]
     do nexit = 0, nt0
-      call decide(nexit, known, emerge, psq1, psq2, ak2, ak3, ak21, ak31, &
-                  ksq, ak2m, ak3m, nt0, rbr1, rbr2)
-      flags(:, nexit) = [known, emerge]
-      out(:, nexit) = [psq1, psq2, ak21, ak31]
+      call prepare_exit_beam(point, nexit, ak2, ak3, ksq, ak2m, ak3m, nt0, &
+                             lat, psq1, psq2, known, emerges, 6)
+      flags(:, nexit) = merge(1, 0, [known, emerges])
+      out(:, nexit) = [psq1, psq2, point%k_parallel]
     end do
     call write_int('KNOWN_EMERGE', reshape(flags, [size(flags)]))
     call write_real('PSQ_AK', reshape(out, [size(out)]))

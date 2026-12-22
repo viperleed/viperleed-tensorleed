@@ -51,7 +51,7 @@ C  modules of the setup routines
       USE atomic_scattering, ONLY: legendre_product_integrals,
      +                             atomic_tmatrix,
      +                             accumulate_atomic_tmatrix
-      USE beam_selection, ONLY: select_beams
+      USE beam_selection, ONLY: select_beams, prepare_exit_beam
       USE bravais_layer, ONLY: sublattice_equivalences, lattice_sums,
      +                         bravais_layer_matrices, beams_ylm
       USE composite_layer, ONLY: copy_subplane_positions,
@@ -339,17 +339,17 @@ C  TMAT : storage array for site-specific atomic t-matrices including ATA
 
 C  variables for NEXIT loop
 
-C  subroutine decide
+C  subroutine prepare_exit_beam
 
 C  NEXIT: counter for all beams that a Tensor LEED calculation is
 C         required for: the incident beam and all (reversed) Tensor
 C         LEED output beams PQF(NPU).
 C  PSQ1,PSQ2: lateral momentum components of current beam NEXIT relative
 C         to last calculated "incident beam"
-C  AK21,AK31: momentum components the of incident beam for which
+C  EPT%k_parallel: momentum components the of incident beam for which
 C         layer diffraction matrices were last calculated
-C  EMERGE: set to 1 if current beam is non-evanescent outside crystal
-C  KNOWN: set to 1 if diffraction properties up to second layer are
+C  EMERGE: true if current beam is non-evanescent outside crystal
+C  KNOWN: true if diffraction properties up to second layer are
 C         already known from previous computation NEXIT (this one concerns
 C         only the case of off-normal incidence or the - currently
 C         unimplemented - construction of a superstructure not present in
@@ -358,7 +358,7 @@ C         the reference structure via Tensor LEED).
       INTEGER NEXIT
       REAL PSQ1,PSQ2
       REAL AK21,AK31
-      INTEGER EMERGE,KNOWN
+      LOGICAL EMERGE,KNOWN
 
 C  subroutine beams
 
@@ -960,6 +960,12 @@ C  begin loop over Tensor LEED output beams (incl. incident beam, NEXIT = 0)
 C  NEXIT
 C*****************************************************************
 
+C  energy and imaginary potential of EPT; prepare_exit_beam sets its
+C  k-parallel
+
+      EPT%energy = E
+      EPT%imaginary_potential = VPI
+
       DO NEXIT = 0, NT0,1
 
 C*************************************************************
@@ -970,11 +976,11 @@ C  mark 300: skip entire computation for current beam
 
 C*************************************************************
 
-      CALL DECIDE(NEXIT,KNOWN,EMERGE,PSQ1,PSQ2,AK2,AK3,AK21,AK31,
-     +            KSQ,AK2M,AK3M,NT0,RBR1,RBR2)
+      CALL prepare_exit_beam(EPT,NEXIT,AK2,AK3,KSQ,AK2M,AK3M,
+     +                       NT0,LAT,PSQ1,PSQ2,KNOWN,EMERGE,6)
 
-      IF (KNOWN.eq.1) GO TO 200
-      IF (EMERGE.eq.0) GO TO 300
+      IF (KNOWN) GO TO 200
+      IF (.NOT.EMERGE) GO TO 300
 
 C*************************************************************
 C  begin computation of scattering properties up to
@@ -984,7 +990,8 @@ C*************************************************************
       write(6,*) "Compute layer diffraction matrices, NEXIT =", NEXIT
 
 C  choose appropriate beams
-      CALL SELECT_BEAMS(KNBS,KNB,SPQ,SPQF,KNT,NPU,NPUN,AK21,AK31,E,TST,
+      CALL SELECT_BEAMS(KNBS,KNB,SPQ,SPQF,KNT,NPU,NPUN,
+     &                  EPT%k_parallel(1),EPT%k_parallel(2),E,TST,
      &                  NB,PQ,PQF,NPUC,MPU,NT,NP)
 
 C  compute lattice sums
@@ -993,11 +1000,7 @@ C  (NLS = NL is necessary, cf. appendix B of Van Hove / Tong 1979)
       NLS = NL
 !     While the next call seems not to depend on the beams, it
 !     actually does via EPT (energy, k-parallel, imaginary potential),
-!     since AK21 is changed within DECIDE right above
-      EPT%energy = E
-      EPT%k_parallel(1) = AK21
-      EPT%k_parallel(2) = AK31
-      EPT%imaginary_potential = VPI
+!     whose k-parallel prepare_exit_beam may have changed above
       CALL  lattice_sums (FLMS,V,JJS,NL,NLS,DCUTS,LAT,LMAX,KLM,EPT)
 
 C*************************************************************
