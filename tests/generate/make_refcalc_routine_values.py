@@ -861,9 +861,8 @@ _TOP_NORMAL = dict(fin=_IR, ev=100.0, angles=(0.0, 0.0), asd=(2.6, 0.0, 0.0), as
 _TOP_LOW = dict(fin=_IR, ev=20.0, angles=(30.0, 70.0), asd=(2.3, 1.7, -0.9), ase=3.1)
 
 
-def _random_complex(rng, size, scale=1.0):
-    return ((rng.uniform(-1, 1, size) + 1j * rng.uniform(-1, 1, size)) * scale
-            ).astype(np.complex64)
+def _random_complex(rng, size):
+    return (rng.uniform(-1, 1, size) + 1j * rng.uniform(-1, 1, size)).astype(np.complex64)
 
 
 def _top_stdin(name, n, mknt, setup, matrices=(), iins=()):
@@ -1118,7 +1117,7 @@ def _check_pstemp_exit():
                                  f"{'an early exit' if zero else 'no early exit'}")
 
 
-def _check_amplitude_cases(run, exe, cases):
+def _check_amplitude_cases(exe, cases):
     """Raise GeneratorError unless the cases of the top layer, the tensor
     amplitudes, DECIDE, RINT_SIMPLE and OUTXIST show what they are for."""
     blocks = {ident: read_blocks(run_driver(exe, stdin)) for ident, _, stdin in cases}
@@ -1157,7 +1156,7 @@ def _all_cases(run, exe):
     driver exe) that those of SUBRAS_BLAS converge or stop as intended."""
     stacking, outcomes = _stacking_cases()
     amplitudes = _amplitude_cases()
-    _check_amplitude_cases(run, exe, amplitudes)
+    _check_amplitude_cases(exe, amplitudes)
     cases = [*CASES, *stacking, _composite_stacking_case(exe), *amplitudes]
     for ident, _, stdin in stacking:
         if ident in outcomes:

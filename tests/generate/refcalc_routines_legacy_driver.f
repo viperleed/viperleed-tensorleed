@@ -1,14 +1,15 @@
-C  Calls the legacy routines of lib/lib.tleed.f that set up the angular
-C  coefficients (CAAA, CELMG, LXGENT, CPPP) and the sublattices (SLIND),
-C  and those of the energy loop up to the layer diffraction matrices of
-C  a Bravais layer (TSCATF, BEAMS, SPHRM_MOD, BEAMS_YLM, FMAT, RSMF_SIMPLE),
-C  the composite layer (SRTLAY and GHMAT; TAUMAT; RTINV_SIMPLE), and the
-C  stacking of layers (SUBRAS_BLAS with TLRTA_BLAS; DBLGAS_MOD; DBGT_MOD),
-C  the top layer (GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT, ADREF2T,
+C  Calls the legacy routines of lib/lib.tleed.f that set up the
+C  angular coefficients (CAAA, CELMG, LXGENT, CPPP) and the
+C  sublattices (SLIND), and those of the energy loop up to the layer
+C  diffraction matrices of a Bravais layer (TSCATF, BEAMS, SPHRM_MOD,
+C  BEAMS_YLM, FMAT, RSMF_SIMPLE), the composite layer (SRTLAY and
+C  GHMAT; TAUMAT; RTINV_SIMPLE), and the stacking of layers
+C  (SUBRAS_BLAS with TLRTA_BLAS; DBLGAS_MOD; DBGT_MOD), the top layer
+C  (GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT, ADREF2T,
 C  MULTAMP_OPT), the tensor amplitudes (FINAL1 with ZGE and ZTU;
 C  FINALOV), DECIDE, the intensities of RINT_SIMPLE and the beam search
-C  of OUTXIST, on the inputs read from stdin and prints their results. Same protocol as
-C  tier1/refcalc_routines/driver.f90 (see there).
+C  of OUTXIST, on the inputs read from stdin and prints their results.
+C  Same protocol as tier1/refcalc_routines/driver.f90 (see there).
       MODULE LEGHLP
       IMPLICIT NONE
       CONTAINS
@@ -119,8 +120,8 @@ C  FMAT with the cutoff distance of ref-calc.f
       END
 
       SUBROUTINE ANGULR
-C  The calls of ref-calc.f: CAAA, CELMG, LXGENT, CPPP, in this order, with
-C  the sizes of ref-calc.f for MLMAX = 18
+C  The calls of ref-calc.f: CAAA, CELMG, LXGENT, CPPP, in this order,
+C  with the sizes of ref-calc.f for MLMAX = 18
       IMPLICIT NONE
       INTEGER LMAX, LMMAX, NCAA, N, NN, NLM, NFAC, NN1, NN2, NN3
       INTEGER NCA(18), NLMS(18)
@@ -485,9 +486,9 @@ C  FMAT on the sublattices of SLIND at several (E, VPI, k-parallel)
 
       SUBROUTINE RSDRV
 C  BEAMS, FMAT and RSMF_SIMPLE chained as in ref-calc.f: for the layer
-C  of the overlayer type (mode O: one call for all beams, one sublattice)
-C  or of the substrate type (mode B: one call per beam set with the
-C  offset of the set in the beam list, all sublattices)
+C  of the overlayer type (mode O: one call for all beams, one
+C  sublattice) or of the substrate type (mode B: one call per beam set
+C  with the offset of the set in the beam list, all sublattices)
       USE LEGHLP
       IMPLICIT NONE
       REAL RDR1
@@ -542,7 +543,8 @@ C  offset of the set in the beam list, all sublattices)
       PQ = 0.
       PQF = 0.
       NB = 0
-C  Sentinel that no beam number takes: an unset entry shows in the output
+C  Sentinel that no beam number takes: an unset entry shows in the
+C  output
       NPUC = -7
       CALL BEAMS(KNBS,KNB,SPQ,SPQF,KNT,NPU,NPUN,AK2,AK3,E,TST,NB,PQ,
      +           PQF,NPUC,MPU,NT,NP)
@@ -588,10 +590,10 @@ C  Sentinel that no beam number takes: an unset entry shows in the output
 
       SUBROUTINE BYDRV
 C  BEAMS_YLM for each beam set of a beam list (with its offset in the
-C  list), and for a window of the list that starts inside the first set
-C  and ends before the last beam. CYLM is reset to a sentinel before every
-C  call and written in full after it, so that rows that the routine must
-C  leave alone show.
+C  list), and for a window of the list that starts inside the first
+C  set and ends before the last beam. CYLM is reset to a sentinel
+C  before every call and written in full after it, so that rows that
+C  the routine must leave alone show.
       USE LEGHLP
       IMPLICIT NONE
       REAL RDR1
@@ -617,7 +619,8 @@ C  leave alone show.
       PQ = 0.
       PQF = 0.
       NB = 0
-C  Sentinel that no beam number takes: an unset entry shows in the output
+C  Sentinel that no beam number takes: an unset entry shows in the
+C  output
       NPUC = -7
       CALL BEAMS(KNBS,KNB,SPQ,SPQF,KNT,NPU,NPUN,AK2,AK3,E,TST,NB,PQ,
      +           PQF,NPUC,MPU,NT,NP)
@@ -739,7 +742,8 @@ C  sum of the earlier set sizes as NS.
       PQ = 0.
       PQF = 0.
       NB = 0
-C  Sentinel that no beam number takes: an unset entry shows in the output
+C  Sentinel that no beam number takes: an unset entry shows in the
+C  output
       NPUC = -7
       CALL BEAMS(KNBS,KNB,SPQ,SPQF,KNT,NPU,NPUN,AK2,AK3,E,TSTB,NB,PQ,
      +           PQF,NPUC,MPU,NT,NP)
@@ -904,11 +908,11 @@ C  sentinel, so that the routines show if they touch them.
       END
 
       SUBROUTINE STDRV(NAME)
-C  SUBRAS_BLAS (with TLRTA_BLAS), DBLGAS_MOD, or DBGT_MOD on matrices of N
-C  beams packed in buffers of MKNT*MKNT entries, with the COMMON blocks of
-C  ref-calc.f. Prints every matrix argument after the call (clobbered
-C  inputs, outputs and the unchanged ones alike). What SUBRAS_BLAS writes
-C  to stdout stays in the output as it is.
+C  SUBRAS_BLAS (with TLRTA_BLAS), DBLGAS_MOD, or DBGT_MOD on matrices
+C  of N beams packed in buffers of MKNT*MKNT entries, with the COMMON
+C  blocks of ref-calc.f. Prints every matrix argument after the call
+C  (clobbered inputs, outputs and the unchanged ones alike). What
+C  SUBRAS_BLAS writes to stdout stays in the output as it is.
       IMPLICIT NONE
       CHARACTER*16, INTENT(IN) :: NAME
       REAL RDR1

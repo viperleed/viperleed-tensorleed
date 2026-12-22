@@ -776,7 +776,7 @@ contains
     type(control) :: ctrl
     integer :: n, mknt
     real(sp) :: as(3)
-    real(sp), allocatable :: pq(:, :), buffer(:)
+    real(sp), allocatable :: pq(:, :)
     integer, allocatable :: ipl(:)
     complex(sp), allocatable :: m1(:), m2(:), m3(:), m4(:), m5(:), m6(:)
     complex(sp), allocatable :: m7(:), m8(:), s1(:), s2(:), s3(:), s4(:)
@@ -794,9 +794,7 @@ contains
     call read_reals(as)
     allocate(pq(2, mknt), ipl(mknt), pp(mknt, 2), xs(mknt))
     pq = 0.0_sp
-    allocate(buffer(2 * n))
-    call read_reals(buffer)
-    pq(:, 1:n) = reshape(buffer, [2, n])
+    call read_array(pq(:, 1:n))
     allocate(m1(mknt * mknt), m2(mknt * mknt), m3(mknt * mknt), m4(mknt * mknt))
     allocate(m5(mknt * mknt), m6(mknt * mknt), m7(mknt * mknt), m8(mknt * mknt))
     allocate(s1(mknt * mknt), s2(mknt * mknt), s3(mknt * mknt), s4(mknt * mknt))
@@ -854,7 +852,6 @@ contains
     end select
   end subroutine layer_stacking_case
 
-  !> The Gaunt coefficients PPP as ref-calc.f computes them.
   !> GET_TOPLAY_PROPAGATORS alone (TOPPROP), or chained with
   !! GET_TOPLAY_MULTSCATT and ADREF2T as in ref-calc (TOPLAY), for n beams
   !! in buffers for mknt. ADREF2T runs once for each IIN, with XI refilled
@@ -865,7 +862,7 @@ contains
     real(sp) :: ase, as(3)
     integer :: n, mknt, ncalls, k
     integer, allocatable :: iin(:), ipl(:)
-    real(sp), allocatable :: pq(:, :), buffer(:)
+    real(sp), allocatable :: pq(:, :)
     complex(sp), allocatable :: wk(:), ram(:), rb(:), ra(:), ta(:), tam(:), s1(:)
     complex(sp), allocatable :: xi0(:), xi(:), amp0(:), amp1(:), amp2(:)
 
@@ -880,10 +877,9 @@ contains
     point%imaginary_potential = read_real()
     ase = read_real()
     call read_reals(as)
-    allocate(pq(2, mknt), wk(3 * mknt), buffer(2 * n))
+    allocate(pq(2, mknt), wk(3 * mknt))
     pq = 0.0_sp
-    call read_reals(buffer)
-    pq(:, 1:n) = reshape(buffer, [2, n])
+    call read_array(pq(:, 1:n))
     wk = untouched
     call top_layer_propagators(point, pq, ase, as, n, wk)
     call write_complex('WK', wk)
@@ -1045,7 +1041,7 @@ contains
     real(sp) :: vv, theta, fi
     type(energy_point) :: point
     integer, allocatable :: npuc(:)
-    real(sp), allocatable :: pq(:, :), at(:), atp(:), buffer(:)
+    real(sp), allocatable :: pq(:, :), at(:), atp(:)
     complex(sp), allocatable :: wv(:), xist(:)
 
     read(5, *) n, mpu
@@ -1054,9 +1050,7 @@ contains
     theta = read_real()
     fi = read_real()
     allocate(pq(2, n), wv(n), at(n), npuc(mpu), atp(mpu), xist(mpu))
-    allocate(buffer(2 * n))
-    call read_reals(buffer)
-    pq = reshape(buffer, [2, n])
+    call read_array(pq)
     call read_complexes(wv)
     read(5, *) npuc
     at = 7.0_sp
@@ -1074,19 +1068,14 @@ contains
     integer :: nt, nt0, nspq, l1
     real(sp) :: e
     integer, allocatable :: npu(:)
-    real(sp), allocatable :: pqf(:, :), spqf(:, :), buffer(:)
+    real(sp), allocatable :: pqf(:, :), spqf(:, :)
     complex(sp), allocatable :: xi(:), xist(:), caf(:)
 
     read(5, *) nt, nt0, nspq, l1
     e = read_real()  ! part of the input; only the legacy writer took it
     allocate(pqf(2, nt), spqf(2, nspq), npu(nt0), xi(nt), xist(nt0), caf(l1))
-    allocate(buffer(2 * nt))
-    call read_reals(buffer)
-    pqf = reshape(buffer, [2, nt])
-    deallocate(buffer)
-    allocate(buffer(2 * nspq))
-    call read_reals(buffer)
-    spqf = reshape(buffer, [2, nspq])
+    call read_array(pqf)
+    call read_array(spqf)
     read(5, *) npu
     call read_complexes(xi)
     call read_complexes(caf)
@@ -1095,6 +1084,7 @@ contains
     call write_complex('XIST', xist)
   end subroutine output_amplitudes_case
 
+  !> The Gaunt coefficients PPP as ref-calc.f computes them.
   subroutine gaunt_table(lmax, ppp)
     integer, intent(in) :: lmax
     real(sp), intent(out) :: ppp(:, :, :)
