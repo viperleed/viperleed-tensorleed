@@ -91,6 +91,9 @@ program refcalc_routines_driver
   use layer_stacking, only: layer_doubling, combine_bulk_layers, &
                             stack_layer
   use leed_types, only: lattice, energy_point, control
+  use surface_amplitudes, only: top_layer_propagators, &
+                                top_layer_multiple_scattering, &
+                                top_layer_amplitudes, multiply_amplitudes
   implicit none
 
   ! dimensions of the legacy CAA and CLM as a function of LMAX
@@ -856,9 +859,8 @@ contains
   !! from the input before each call.
   subroutine top_layer_case(routine)
     character(len=*), intent(in) :: routine
-    real(sp) :: e, ak2, ak3, ase, vpis, vpio, vv, as(3)
-    common e, ak2, ak3
-    common /ads/ ase, vpis, vpio, vv
+    type(energy_point) :: point
+    real(sp) :: ase, as(3)
     integer :: n, mknt, ncalls, k
     integer, allocatable :: iin(:), ipl(:)
     real(sp), allocatable :: pq(:, :), buffer(:)
@@ -870,10 +872,10 @@ contains
     if (routine == 'TOPLAY') read(5, *) ncalls
     allocate(iin(ncalls))
     if (ncalls > 0) read(5, *) iin
-    e = read_real()
-    ak2 = read_real()
-    ak3 = read_real()
-    vpio = read_real()
+    point%energy = read_real()
+    point%k_parallel(1) = read_real()
+    point%k_parallel(2) = read_real()
+    point%imaginary_potential = read_real()
     ase = read_real()
     call read_reals(as)
     allocate(pq(2, mknt), wk(3 * mknt), buffer(2 * n))
@@ -881,7 +883,7 @@ contains
     call read_reals(buffer)
     pq(:, 1:n) = reshape(buffer, [2, n])
     wk = untouched
-    call get_toplay_propagators(wk, pq, n, as)
+    call top_layer_propagators(point, pq, ase, as, n, wk)
     call write_complex('WK', wk)
     if (routine == 'TOPPROP') return
 
@@ -897,7 +899,7 @@ contains
     call read_complexes(xi0(1:n))
     s1 = untouched
     ipl = 0
-    call get_toplay_multscatt(ram, rb, wk, s1, ipl, n, 0)
+    call top_layer_multiple_scattering(ram, rb, wk, s1, ipl, n)
     call write_complex('S1', s1)
     call write_int('PIVOT', ipl)
     do k = 1, ncalls
@@ -905,7 +907,8 @@ contains
       amp0 = untouched
       amp1 = untouched
       amp2 = untouched
-      call adref2t(ra, ta, ram, tam, rb, s1, ipl, wk, xi, n, amp0, amp1, amp2, iin(k))
+      call top_layer_amplitudes(ra, ta, tam, rb, s1, ipl, wk, xi, n, amp0, amp1, &
+                                amp2, iin(k))
       call write_complex(numbered('AMP0', k), amp0)
       call write_complex(numbered('AMP1', k), amp1)
       call write_complex(numbered('AMP2', k), amp2)
@@ -924,7 +927,7 @@ contains
     ain = untouched
     aout = untouched
     call read_complexes(ain(1:n))
-    call multamp_opt(ain, aout, m, n)
+    call multiply_amplitudes(ain, aout, m, n)
     call write_complex('OUTAMP', aout)
     call write_complex('INAMP', ain)
     call write_complex('MATRIX', m)

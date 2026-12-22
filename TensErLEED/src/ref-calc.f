@@ -62,6 +62,13 @@ C  module of the layer stacking
       USE layer_stacking, ONLY: layer_doubling, combine_bulk_layers,
      +                          stack_layer
 
+C  module of the top layer and the outgoing amplitudes
+
+      USE surface_amplitudes, ONLY: top_layer_propagators,
+     +                              top_layer_multiple_scattering,
+     +                              top_layer_amplitudes,
+     +                              multiply_amplitudes
+
 C  include parameter statements for dimensions etc
 
       INCLUDE "PARAM"
@@ -505,17 +512,17 @@ C  for DBG calls too) - nomenclature: R/T = reflection/transmission,
 C  A/B = top/bottom bulk layer, P/M = exit to +/- x, P/M: incidence
 C  from +/-x
 C  S1,S2,S3,S4,PP,XS,JNT: used as working spaces (intermediate storage)
-C       in layer_doubling, combine_bulk_layers, stack_layer and ADREF2T
+C       in layer_doubling, combine_bulk_layers, stack_layer and top_layer_amplitudes
 C  PIVOT : Added 2021-08-30. Pivot part of matrix factorization.
-C          Calculated by GET_TOPLAY_MULTSCATT and used in ADREF2T
+C          Calculated by top_layer_multiple_scattering and used in top_layer_amplitudes
 C  REBELO: reflection matrix of crystal below current layer
 C  REABOV: reflection matrix after current layer stacking step
-C  ASV  : current interlayer vector for stack_layer and ADREF2T
+C  ASV  : current interlayer vector for stack_layer and top_layer_amplitudes
 C  EFSCAM,EFSCAP: storage arrays for effective scattering matrices of each
 C         stacked layer ISTACK - to be used later when retrieving the wave
 C         field inside the crystal for various incident beams
 C         Used as pointer to the correct array in subroutines (saves time & space)
-C  WK   : working space for ADREF2T
+C  WK   : working space for top_layer_amplitudes
 C  XI   : outgoing amplitudes from crystal, for current incident beam
 C  APLUS,AMINUS,ADOWN: for current incident beam, total wavefield
 C         impinging on current layer (towards +x), current layer (towards -x),
@@ -532,7 +539,7 @@ C         and impinging downwards, onto next layer (towards +x)
       DIMENSION PP(MKNT, 2), XS(MKNT)        ! MRiva: 2021-09-15. Swap dimensions of PP to improve looping
       INTEGER JNT, PIVOT
       DIMENSION JNT(MKNT), PIVOT(MKNT)
-      INTEGER BEAMIN   ! Added 2021-08-27 Michele Riva. Index of current beam in beam set. Used in ADREF2T.
+      INTEGER BEAMIN   ! Added 2021-08-27 Michele Riva. Index of current beam in beam set. Used in top_layer_amplitudes.
       INTEGER ANY_TENS ! Added 2021-08-30 Michele Riva. Used as flag to decide whether tensor output is required.
       COMPLEX REBELO,REABOV
       DIMENSION REBELO(MKNT,MKNT),REABOV(MKNT,MKNT)
@@ -743,7 +750,7 @@ C  copy the result into the arrays used by the remaining routines
       ENDDO
 
 C  ANY_TENS = 1 if a tensor is requested for any layer (2021-08-26
-C  Michele Riva). It decides whether ADREF2T recomputes the amplitudes
+C  Michele Riva). It decides whether top_layer_amplitudes recomputes the amplitudes
 C  for NEXIT > 0 and whether CYLM is computed for all beams before
 C  FINAL1.
       ANY_TENS = 0
@@ -1337,9 +1344,9 @@ C*************************************************************
 
 !     2021-08-26 Michele Riva: Compute the propagators for beams between
 !     vacuum and top layer, as well as between top layer and the rest of
-!     the stack. These are necessary in ADREF2T to compute the actual
+!     the stack. These are necessary in top_layer_amplitudes to compute the actual
 !     amplitudes. The propagators are stored in WK.
-      CALL GET_TOPLAY_PROPAGATORS(WK, PQ, NT, ASV)
+      CALL top_layer_propagators(EPT, PQ, ASE, ASV, NT, WK)
 
 !     2021-08-26 Michele Riva: Also compute the complex multiple-scattering
 !     matrix between beams propagating right below the top layer and toward
@@ -1347,7 +1354,8 @@ C*************************************************************
 !     scattering of beam j (right below the top layer) into beam i after
 !     an infinite number of 'reflections' between the rest of the stack and
 !     the top layer from below, and propagated to right below the top layer
-      CALL GET_TOPLAY_MULTSCATT(RAPM, REABOV, WK, S1, PIVOT, NT, NEXIT)
+      CALL top_layer_multiple_scattering(RAPM, REABOV, WK, S1,
+     +                                   PIVOT, NT)
 
 C*************************************************************
 C  continue computation here if diffraction matrices up to 2nd
@@ -1357,7 +1365,7 @@ C*************************************************************
  200  CONTINUE
 
 !     2021-08-25 Michele Riva: move the check that was before
-!     done in ADREF2T for each of the beams to be written out. This
+!     done in top_layer_amplitudes for each of the beams to be written out. This
 !     makes sure that the current beam is one of those available in
 !     the current beam set (PQ, selected via BEAMS).
 !     BEAMIN is merely a control integer (== 0 if the current beam is
@@ -1375,17 +1383,18 @@ C*************************************************************
         STOP 'BEAM NOT IN OUTPUT BEAMSET'
       ENDIF
 
-!     2021-08-26 Michele Riva: Modify the call to ADREF2T (also reimplemented).
+!     2021-08-26 Michele Riva: Modify the call to top_layer_amplitudes (also reimplemented).
 !     Amplitudes need to be recalculated (1) for the (0, 0) beam,
 !     (NEXIT == 0) as this is when we output the IV curve intensities and (2)
-!     if any Tensor is requested. ADREF2T actually produces the amplitudes,
+!     if any Tensor is requested. top_layer_amplitudes actually produces the amplitudes,
 !     both to compute the IV intensities with RINT below (in XI), and to work
-!     out the tensors further below (via FINAL1/FINALOV). It is in ADREF2T that
+!     out the tensors further below (via FINAL1/FINALOV). It is in top_layer_amplitudes that
 !     the topmost layer is added on top of the stack, which up to now only
 !     included the substrate (bulk) and the rest of the 'surface' layers.
       IF ((NEXIT.EQ.0).OR.(ANY_TENS.EQ.1)) THEN
-        CALL ADREF2T (RAMP, TAPP, RAPM, TAMM, REABOV, S1, PIVOT, WK,
-     +                XI, NT, APLUS, AMINUS, ADOWN, BEAMIN)
+        CALL top_layer_amplitudes(RAMP, TAPP, TAMM, REABOV, S1, PIVOT,
+     +                            WK, XI, NT, APLUS, AMINUS, ADOWN,
+     +                            BEAMIN)
         CONTINUE
       ENDIF
 
@@ -1442,8 +1451,10 @@ C  known wave-field from above
 
           ENDDO
 
-          CALL MULTAMP_OPT(APLUS,AMINUS,EFSCAM(1,1,ISTACK),NT)
-          CALL MULTAMP_OPT(APLUS,ADOWN,EFSCAP(1,1,ISTACK),NT)
+          CALL multiply_amplitudes(APLUS, AMINUS,
+     +                             EFSCAM(:,:,ISTACK), NT)
+          CALL multiply_amplitudes(APLUS, ADOWN,
+     +                             EFSCAP(:,:,ISTACK), NT)
 
         END IF
 
