@@ -75,6 +75,12 @@ stays the same and only the input form differs:
   layers, so ANY_TENS of ref-calc (guard of the CYLM call and of ADREF2T)
   is otherwise never tested with a partial request. The outputs are their
   own: only the requested T_* files exist.
+- ag100_bulk2_one_beam: run E045_L06 of ag100_bulk2 at 3 and 4 eV with
+  TST = 0.99 and the incident beam at ONE_BEAM_INCIDENCE. Only the specular
+  beam enters layer doubling (the one-beam branch, N = 1), and off normal
+  incidence its two plane-wave propagators differ, so a mix-up of them
+  changes the outputs. The phase shifts are extrapolated below the first
+  tabulated energy. The outputs are its own.
 - ag100_rfactor_hand: the pendry run of ag100_rfactor, edited in WEXPEL.
   pseudo_exp sets EOT = 1, so rfactor reads the experiment with READT as a
   pseudo-experiment in the layout of a theory spectrum: one geometry of the
@@ -208,6 +214,11 @@ N_BEAMS = (25, 30)
 # ir100_2x1_o_thick_oblique: THETA, FI (degrees) of the incident beam, as
 # in ag100_oblique
 OBLIQUE_INCIDENCE = (12.0, 33.0)
+# ag100_bulk2_one_beam: THETA, FI (degrees) of the incident beam; EI, EF, DE
+# (eV; two energies, 3 and 4 eV); TST, high enough to leave one beam
+ONE_BEAM_INCIDENCE = (2.0, 20.0)
+ONE_BEAM_ENERGIES = (3.0, 4.01, 1.0)
+ONE_BEAM_TST = 0.99
 
 
 def _source_runs(program, source, run_names):
@@ -440,6 +451,24 @@ def ir100_2x1_o_thick_partial():
                            "output requested only for the top layer, resp. only for layer 3",
             "covers": ["oblique-incidence", "partial-tensors"],
             "runs": runs, "inputs": inputs}
+
+
+def ag100_bulk2_one_beam():
+    """Spec of ag100_bulk2_one_beam: one beam at oblique incidence."""
+    case, source = "ag100_bulk2_one_beam", "ag100_bulk2"
+    (run,), inputs = _source_runs("refcalc", source, ["E045_L06"])
+    fin = set_first_line_title(inputs.pop(run["stdin"]), f"tl-test {case}")
+    fin = set_fin_line(fin, "EI,EF,DE",
+                       "".join(f"{e:9.2f}" for e in ONE_BEAM_ENERGIES))
+    fin = set_fin_line(fin, "TST", f"{ONE_BEAM_TST:11.8f}")
+    run = {**run, "name": "E003-004_L06", "stdin": "inputs/FIN_E003-004_L06"}
+    inputs[run["stdin"]] = set_incidence(fin, *ONE_BEAM_INCIDENCE)
+    return {"program": "refcalc", "name": case,
+            "description": "Ag(100) as ag100_bulk2 with a single beam in layer doubling, "
+                           "at oblique incidence",
+            "covers": ["one-beam", "oblique-incidence", "layer-doubling",
+                       "two-layer-bulk", "tensors"],
+            "runs": [run], "inputs": inputs}
 
 
 def wexpel_head(wexpel):
@@ -769,7 +798,8 @@ def ag100_input_forms():
 
 CASES = {f.__name__: f for f in (ir100_2x1_o_unsorted, ir100_2x1_o_thick_oblique,
                                  ir100_2x1_o_thick_partial, ag100_psformat2,
-                                 ag100_input_forms, ag100_rfactor_hand,
+                                 ag100_input_forms, ag100_bulk2_one_beam,
+                                 ag100_rfactor_hand,
                                  ag100_rfactor_params, ag100_rfactor_beams)}
 
 

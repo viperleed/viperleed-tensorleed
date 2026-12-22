@@ -11,6 +11,7 @@ refcalc = [
     "ag100_bulk2/E141_L08",
     "ag100_bulk2/E210_L09",
     "ag100_bulk2/E138-147_L08",
+    "ag100_bulk2_one_beam/E003-004_L06",
     "ag100_input_forms/E210_L10",
     "ag100_input_forms/E045_L06_npun15",
     "ag100_input_forms/E045_L06_npun16",
