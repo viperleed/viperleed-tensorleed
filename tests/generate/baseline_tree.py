@@ -14,7 +14,7 @@ __license__ = 'GPLv3+'
 import subprocess
 from pathlib import Path
 
-BASELINE_COMMIT = "aa56296"
+BASELINE_COMMIT = "5665d3e"
 
 
 class GeneratorError(RuntimeError):
