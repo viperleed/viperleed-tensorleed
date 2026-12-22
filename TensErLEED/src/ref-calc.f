@@ -525,7 +525,7 @@ C  from +/-x
 C  S1,S2,S3,S4,PP,XS,JNT: used as working spaces (intermediate storage)
 C       in layer_doubling, combine_bulk_layers, stack_layer and top_layer_amplitudes
 C  PIVOT : Added 2021-08-30. Pivot part of matrix factorization.
-C          Calculated by top_layer_multiple_scattering and used in top_layer_amplitudes
+C          Calculated by GET_TOPLAY_MULTSCATT and used in ADREF2T
 C  REBELO: reflection matrix of crystal below current layer
 C  REABOV: reflection matrix after current layer stacking step
 C  ASV  : current interlayer vector for stack_layer and top_layer_amplitudes
@@ -550,7 +550,7 @@ C         and impinging downwards, onto next layer (towards +x)
       DIMENSION PP(MKNT, 2), XS(MKNT)        ! MRiva: 2021-09-15. Swap dimensions of PP to improve looping
       INTEGER JNT, PIVOT
       DIMENSION JNT(MKNT), PIVOT(MKNT)
-      INTEGER BEAMIN   ! Added 2021-08-27 Michele Riva. Index of current beam in beam set. Used in top_layer_amplitudes.
+      INTEGER BEAMIN   ! Added 2021-08-27 Michele Riva. Index of current beam in beam set. Used in ADREF2T.
       INTEGER ANY_TENS ! Added 2021-08-30 Michele Riva. Used as flag to decide whether tensor output is required.
       COMPLEX REBELO,REABOV
       DIMENSION REBELO(MKNT,MKNT),REABOV(MKNT,MKNT)
@@ -1359,7 +1359,7 @@ C*************************************************************
 
 !     2021-08-26 Michele Riva: Compute the propagators for beams between
 !     vacuum and top layer, as well as between top layer and the rest of
-!     the stack. These are necessary in top_layer_amplitudes to compute the actual
+!     the stack. These are necessary in ADREF2T to compute the actual
 !     amplitudes. The propagators are stored in WK.
       CALL top_layer_propagators(EPT, PQ, ASE, ASV, NT, WK)
 
@@ -1380,7 +1380,7 @@ C*************************************************************
  200  CONTINUE
 
 !     2021-08-25 Michele Riva: move the check that was before
-!     done in top_layer_amplitudes for each of the beams to be written out. This
+!     done in ADREF2T for each of the beams to be written out. This
 !     makes sure that the current beam is one of those available in
 !     the current beam set (PQ, selected via BEAMS).
 !     BEAMIN is merely a control integer (== 0 if the current beam is
@@ -1398,12 +1398,12 @@ C*************************************************************
         STOP 'BEAM NOT IN OUTPUT BEAMSET'
       ENDIF
 
-!     2021-08-26 Michele Riva: Modify the call to top_layer_amplitudes (also reimplemented).
+!     2021-08-26 Michele Riva: Modify the call to ADREF2T (also reimplemented).
 !     Amplitudes need to be recalculated (1) for the (0, 0) beam,
 !     (NEXIT == 0) as this is when we output the IV curve intensities and (2)
-!     if any Tensor is requested. top_layer_amplitudes actually produces the amplitudes,
-!     both to compute the IV intensities below (in XI), and to work
-!     out the tensors further below (via bravais_layer_amplitudes/sublayer_amplitudes). It is in top_layer_amplitudes that
+!     if any Tensor is requested. ADREF2T actually produces the amplitudes,
+!     both to compute the IV intensities with RINT below (in XI), and to work
+!     out the tensors further below (via FINAL1/FINALOV). It is in ADREF2T that
 !     the topmost layer is added on top of the stack, which up to now only
 !     included the substrate (bulk) and the rest of the 'surface' layers.
       IF ((NEXIT.EQ.0).OR.(ANY_TENS.EQ.1)) THEN
