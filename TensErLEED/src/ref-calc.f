@@ -67,7 +67,9 @@ C  module of the top layer and the outgoing amplitudes
       USE surface_amplitudes, ONLY: top_layer_propagators,
      +                              top_layer_multiple_scattering,
      +                              top_layer_amplitudes,
-     +                              multiply_amplitudes
+     +                              multiply_amplitudes,
+     +                              bravais_layer_amplitudes,
+     +                              sublayer_amplitudes
 
 C  include parameter statements for dimensions etc
 
@@ -752,7 +754,7 @@ C  copy the result into the arrays used by the remaining routines
 C  ANY_TENS = 1 if a tensor is requested for any layer (2021-08-26
 C  Michele Riva). It decides whether top_layer_amplitudes recomputes the amplitudes
 C  for NEXIT > 0 and whether CYLM is computed for all beams before
-C  FINAL1.
+C  bravais_layer_amplitudes.
       ANY_TENS = 0
       DO ISTACK = 1, NSTACK
         IF (TENS(ISTACK).EQ.1) THEN
@@ -1225,7 +1227,7 @@ c          call OUTMAT(ROP,TOP,ROM,TOM,NOUT,NT)
 
       ENDDO  ! ILTYPE, loop through layers to construct R,T matrices
 
-C  FINAL1 needs CYLM for all NT beams. With KNBS > 1, bravais_layer_matrices
+C  bravais_layer_amplitudes needs CYLM for all NT beams. With KNBS > 1, bravais_layer_matrices
 C  and composite_layer_matrices leave only rows 1..NB of the last beam set
 C  (without the offset NA), so compute all NT rows here, if any
 C  tensor is requested. AMULT is working space.
@@ -1388,7 +1390,7 @@ C*************************************************************
 !     (NEXIT == 0) as this is when we output the IV curve intensities and (2)
 !     if any Tensor is requested. top_layer_amplitudes actually produces the amplitudes,
 !     both to compute the IV intensities with RINT below (in XI), and to work
-!     out the tensors further below (via FINAL1/FINALOV). It is in top_layer_amplitudes that
+!     out the tensors further below (via bravais_layer_amplitudes/sublayer_amplitudes). It is in top_layer_amplitudes that
 !     the topmost layer is added on top of the stack, which up to now only
 !     included the substrate (bulk) and the rest of the 'surface' layers.
       IF ((NEXIT.EQ.0).OR.(ANY_TENS.EQ.1)) THEN
@@ -1480,9 +1482,9 @@ C  produce ALM and output if desired
               ENDDO
             ENDDO
 
-            CALL FINAL1(ALM,A0LM,APLUS,AMINUS,CYLM,XODST,XEVST,
-     +                  IPLO,IPLE,LMAX,LMMAX,LOD,LEV,NT,LX,AEV,
-     +                  AOD,EMACH)
+            CALL bravais_layer_amplitudes(ALM,A0LM,APLUS,AMINUS,CYLM,
+     +                  XODST,XEVST,IPLO,IPLE,LMAX,LMMAX,LOD,LEV,NT,LX,
+     +                  AEV,AOD,EMACH)
 
             IF (NEXIT.eq.0) THEN
               CALL OUTAMP(OUTNO(ISTACK,ISUB),IFORM,NEXIT,0.,
@@ -1502,8 +1504,9 @@ C  produce ALM and output if desired
                 CAF(IL) = TMAT(STYPE(LTYPE(ISTACK),ISUB),IL)
               ENDDO
 
-              CALL FINALOV(TENSOV(1,1,1,LCOMP(LTYPE(ISTACK))),ALM,
-     +             APLUS,AMINUS,NT,ISUB,LMN,LMMAX,CAF,LMAX,LXM,E,VPI)
+              CALL sublayer_amplitudes(
+     +             TENSOV(:,:,:,LCOMP(LTYPE(ISTACK))),ALM,
+     +             APLUS,AMINUS,NT,ISUB,LMN,LMMAX,CAF,LMAX,LXM,EPT)
 
               IF (NEXIT.eq.0) THEN
                 CALL OUTAMP(OUTNO(ISTACK,ISUB),IFORM,NEXIT,0.,

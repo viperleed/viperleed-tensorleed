@@ -93,7 +93,8 @@ program refcalc_routines_driver
   use leed_types, only: lattice, energy_point, control
   use surface_amplitudes, only: top_layer_propagators, &
                                 top_layer_multiple_scattering, &
-                                top_layer_amplitudes, multiply_amplitudes
+                                top_layer_amplitudes, multiply_amplitudes, &
+                                bravais_layer_amplitudes, sublayer_amplitudes
   implicit none
 
   ! dimensions of the legacy CAA and CLM as a function of LMAX
@@ -957,8 +958,9 @@ contains
     call read_complexes(xevst)
     iplo = 0
     iple = 0
-    call final1(alm, a0lm, aplus, aminus, cylm, xodst, xevst, iplo, iple, &
-                lmax, lmmax, lod, lev, nt, lx, aev, aod, emach)
+    call bravais_layer_amplitudes(alm, a0lm, aplus, aminus, cylm, xodst, &
+                                  xevst, iplo, iple, lmax, lmmax, lod, lev, &
+                                  nt, lx, aev, aod, emach)
     call write_complex('ALM', alm)
     call write_complex('A0LM', a0lm)
     call write_complex('XODST', xodst)
@@ -973,7 +975,7 @@ contains
   !! packed into a buffer for 2 x mlmn x mknt.
   subroutine sublayer_amplitudes_case()
     integer :: lmax, nt, mknt, lmn, mlmn, lmmax, ncalls, k
-    real(sp) :: e, vpi
+    type(energy_point) :: point
     integer, allocatable :: nlayer(:), lx(:), lxi(:), lt(:), lxm(:)
     complex(sp), allocatable :: tstore(:), aplus(:), aminus(:), alm(:), caf(:)
 
@@ -981,8 +983,8 @@ contains
     read(5, *) ncalls
     allocate(nlayer(ncalls))
     read(5, *) nlayer
-    e = read_real()
-    vpi = read_real()
+    point%energy = read_real()
+    point%imaginary_potential = read_real()
     lmmax = (lmax + 1)**2
     allocate(lx(lmmax), lxi(lmmax), lt(lmmax), lxm(lmmax))
     call lm_permutations(lmax, lx, lxi, lt, lxm)
@@ -994,8 +996,8 @@ contains
     call read_complexes(caf)
     do k = 1, ncalls
       alm = untouched
-      call finalov(tstore, alm, aplus, aminus, nt, nlayer(k), lmn, lmmax, caf, &
-                   lmax, lxm, e, vpi)
+      call sublayer_amplitudes(tstore, alm, aplus, aminus, nt, nlayer(k), lmn, &
+                               lmmax, caf, lmax, lxm, point)
       call write_complex(numbered('ALM', k), alm)
     end do
   end subroutine sublayer_amplitudes_case

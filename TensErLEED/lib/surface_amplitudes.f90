@@ -1,13 +1,15 @@
 !> \file surface_amplitudes.f90
-!! \brief The top layer on the stack below it, and the outgoing amplitudes.
+!! \brief The top layer on the stack below it, the outgoing amplitudes, and
+!! the amplitudes of the tensors.
 !!
 !! Each routine keeps the precision of every quantity of the legacy routine
 !! it follows, and its results are bit-for-bit those of the legacy code
 !! (tests/tier1/test_refcalc_routines.py).
 
 !> Plane-wave amplitudes of the whole surface: the propagators and multiple
-!! scattering between the top layer and the rest of the stack, and the
-!! amplitudes around the top layer.
+!! scattering between the top layer and the rest of the stack, the
+!! amplitudes around the top layer, and the spherical-wave amplitudes
+!! incident on the atoms of a layer.
 module surface_amplitudes
   use kinds, only: sp
   use layer_stacking, only: plane_wave_propagators
@@ -18,9 +20,11 @@ module surface_amplitudes
 
   complex(sp), parameter :: c_zero = (0.0_sp, 0.0_sp)
   complex(sp), parameter :: c_one = (1.0_sp, 0.0_sp)
+  complex(sp), parameter :: iu = (0.0_sp, 1.0_sp)
 
   public :: top_layer_propagators, top_layer_multiple_scattering
   public :: top_layer_amplitudes, multiply_amplitudes
+  public :: bravais_layer_amplitudes, sublayer_amplitudes
 
 contains
 
@@ -210,5 +214,218 @@ contains
       end do
     end do
   end subroutine multiply_amplitudes
+
+  !> Amplitudes of the spherical waves incident on the atom at the origin of
+  !! a Bravais layer, from the plane waves incident on the layer from both
+  !! sides (legacy FINAL1).
+  subroutine bravais_layer_amplitudes(alm, a0lm, aplus, aminus, cylm, &
+                                      xodst, xevst, iplo, iple, lmax, &
+                                      lmmax, lod, lev, nt, lx, aev, aod, &
+                                      emach)
+    !> Largest angular momentum, and (lmax + 1)**2.
+    integer, intent(in) :: lmax, lmmax
+    !> Number of (l, m) with odd and with even l + m.
+    integer, intent(in) :: lod, lev
+    !> Number of beams.
+    integer, intent(in) :: nt
+    !> Amplitudes including multiple scattering in the layer.
+    complex(sp), intent(out) :: alm(lmmax)
+    !> Amplitudes due to the plane waves alone.
+    complex(sp), intent(out) :: a0lm(lmmax)
+    !> Plane waves with positive and with negative k_z.
+    complex(sp), intent(in) :: aplus(nt), aminus(nt)
+    !> Spherical harmonics of the beams with positive k_z; (-1)**(l + m)
+    !! times as much for negative k_z.
+    complex(sp), intent(in) :: cylm(nt, lmmax)
+    !> Transposes of the odd and even blocks of (1 - X); overwritten by
+    !! their elimination.
+    complex(sp), intent(inout) :: xodst(lod, lod), xevst(lev, lev)
+    !> Row interchanges of the elimination.
+    integer, intent(inout) :: iplo(lod), iple(lev)
+    !> The order of the (l, m), even l + m first.
+    integer, intent(in) :: lx(lmmax)
+    !> Working space: even and odd parts.
+    complex(sp), intent(out) :: aev(lev), aod(lod)
+    !> Machine accuracy for the elimination.
+    real(sp), intent(in) :: emach
+
+    real(sp) :: pi_atan, al, am
+    complex(sp) :: pre, atemp
+    integer :: l, m, lm, lmm, ig, i
+
+    pi_atan = 4.0_sp * atan(1.0_sp)
+
+    ! The incident spherical waves produced by aplus and aminus.
+    do l = 0, lmax
+      do m = -l, l
+        lm = (l + 1)**2 - l + m
+        lmm = lm - 2 * m
+        pre = 4.0_sp * pi_atan * (iu**l)
+        al = ((-1.0_sp)**l)
+        am = ((-1.0_sp)**m)
+        a0lm(lm) = c_zero
+        do ig = 1, nt
+          atemp = pre * (am * aplus(ig) + al * aminus(ig)) * cylm(ig, lmm)
+          a0lm(lm) = a0lm(lm) + atemp
+        end do
+      end do
+    end do
+
+    ! alm = (1 - X)**-T a0lm, separately for the even and odd parts.
+    do i = 1, lev
+      aev(i) = a0lm(lx(i))
+    end do
+    do i = lev + 1, lmmax
+      aod(i - lev) = a0lm(lx(i))
+    end do
+
+    call eliminate(xodst, iplo, lod, emach)
+    call eliminate(xevst, iple, lev, emach)
+    call solve_eliminated(xodst, iplo, aod, lod)
+    call solve_eliminated(xevst, iple, aev, lev)
+
+    do i = 1, lev
+      alm(lx(i)) = aev(i)
+    end do
+    do i = lev + 1, lmmax
+      alm(lx(i)) = aod(i - lev)
+    end do
+  end subroutine bravais_layer_amplitudes
+
+  !> Gaussian elimination with row interchanges, the first step of solving a
+  !! linear system with solve_eliminated (legacy ZGE).
+  subroutine eliminate(a, pivot, n, emach)
+    !> Order of the matrix.
+    integer, intent(in) :: n
+    !> The matrix; overwritten by its triangularised form.
+    complex(sp), intent(inout) :: a(n, n)
+    !> Row interchanged with each row; the last element is not set.
+    integer, intent(inout) :: pivot(n)
+    !> Elements of at most this magnitude are not eliminated.
+    real(sp), intent(in) :: emach
+
+    complex(sp) :: yr, dum
+    integer :: i, ii, in, j, k
+
+    do ii = 2, n
+      i = ii - 1
+      yr = a(i, i)
+      in = i
+      do j = ii, n
+        if (abs(yr) < abs(a(j, i))) then
+          yr = a(j, i)
+          in = j
+        end if
+      end do
+      pivot(i) = in
+      if (in /= i) then
+        do j = i, n
+          dum = a(i, j)
+          a(i, j) = a(in, j)
+          a(in, j) = dum
+        end do
+      end if
+      if (abs(yr) <= emach) cycle
+      do j = ii, n
+        if (abs(a(j, i)) <= emach) cycle
+        a(j, i) = a(j, i) / yr
+        do k = ii, n
+          a(j, k) = a(j, k) - a(i, k) * a(j, i)
+        end do
+      end do
+    end do
+  end subroutine eliminate
+
+  !> Replaces x by x times the inverse of the matrix that eliminate
+  !! triangularised, by back substitution (legacy ZTU).
+  subroutine solve_eliminated(a, pivot, x, n)
+    !> Order of the matrix.
+    integer, intent(in) :: n
+    !> The matrix and interchanges from eliminate.
+    complex(sp), intent(in) :: a(n, n)
+    integer, intent(in) :: pivot(n)
+    !> Right-hand side; overwritten by the solution.
+    complex(sp), intent(inout) :: x(n)
+
+    complex(sp) :: z1
+    integer :: i, i1, in, j, ni
+
+    x(1) = x(1) / a(1, 1)
+    do i = 2, n
+      i1 = i - 1
+      z1 = x(i)
+      do j = 1, i1
+        z1 = z1 - x(j) * a(j, i)
+      end do
+      x(i) = z1 / a(i, i)
+    end do
+    do ni = 2, n
+      i = n - ni + 1
+      i1 = i + 1
+      z1 = x(i)
+      do j = i1, n
+        z1 = z1 - x(j) * a(j, i)
+      end do
+      in = pivot(i)
+      if (i /= in) x(i) = x(in)
+      x(in) = z1
+    end do
+  end subroutine solve_eliminated
+
+  !> Amplitudes of the spherical waves incident on the atoms of one
+  !! sublayer of a composite layer, from the plane waves incident on the
+  !! layer from both sides (legacy FINALOV; P. Rous, modified by W. Oed).
+  subroutine sublayer_amplitudes(tstore, alm, aplus, aminus, nt, nlayer, lmn, &
+                                 lmmax, caf, lmax, lxm, point)
+    !> Number of beams.
+    integer, intent(in) :: nt
+    !> Number of (l, m) of all sublayers, and of one.
+    integer, intent(in) :: lmn, lmmax
+    !> Largest angular momentum.
+    integer, intent(in) :: lmax
+    !> Wave field in the composite layer for unit incident plane waves, from
+    !! above (1) and below (2), of composite_layer_matrices.
+    complex(sp), intent(in) :: tstore(2, lmn, nt)
+    !> The amplitudes.
+    complex(sp), intent(out) :: alm(lmmax)
+    !> Plane waves incident on the layer from both sides.
+    complex(sp), intent(in) :: aplus(nt), aminus(nt)
+    !> The sublayer.
+    integer, intent(in) :: nlayer
+    !> t-matrix of its atom per angular momentum.
+    complex(sp), intent(in) :: caf(lmax + 1)
+    !> Position in tstore of each (l, m).
+    integer, intent(in) :: lxm(lmmax)
+    !> Energy and imaginary potential.
+    type(energy_point), intent(in) :: point
+
+    complex(sp) :: ak, csum
+    integer :: in, k, klm, l, m, jgp
+
+    ak = -0.5_sp / sqrt(cmplx(2.0_sp * point%energy, &
+                              -2.0_sp * point%imaginary_potential &
+                              + 0.000001_sp, kind=sp))
+
+    in = (nlayer - 1) * lmmax
+    k = 0
+    do l = 0, lmax
+      do m = -l, l
+        k = k + 1
+        klm = lxm(k)
+        csum = c_zero
+        do jgp = 1, nt
+          csum = csum + tstore(1, in + klm, jgp) * aplus(jgp) &
+                 + tstore(2, in + klm, jgp) * aminus(jgp)
+        end do
+        ! Angular momenta with a negligible t-matrix give no amplitude.
+        if (abs(caf(l + 1)) >= 1.0e-6_sp) then
+          csum = (iu**l) * csum / (caf(l + 1) * ak)
+        else
+          csum = c_zero
+        end if
+        alm(k) = csum
+      end do
+    end do
+  end subroutine sublayer_amplitudes
 
 end module surface_amplitudes
