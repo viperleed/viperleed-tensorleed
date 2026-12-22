@@ -213,7 +213,7 @@ Total size of the committed files in `tests/cases` + `tests/tier2`: 22.3 MB (all
 
 ## Runtimes (8 cores, 15 GB, WSL2)
 
-Measured 2026-10-07 (8 cores, WSL2, warm build cache, wall clock including `conda run`): unit + tier 1 ~20 s serial, ~11 s with `-n 3`; debug ~14 s serial, ~8 s with `-n 3`; tier 2 `-n 2` ~2.5 min; perf A/A ~3 min. An empty build cache adds the builds (several per tree and flag set).
+Measured 2026-10-07 (8 cores, WSL2, warm build cache, wall clock including `conda run`): unit + tier 1 ~20 s serial, ~11 s with `-n 3`; debug ~14 s serial, ~8 s with `-n 3`; tier 2 `-n 2` ~2.5 min; perf A/A ~3 min; benchmark A/A ~6 min (before the rfactor benchmark case of 2026-10-23 and the 8-sample ABBA CPU gate of 2026-12-07; now about 7–8 min, see above). An empty build cache adds the builds (several per tree and flag set).
 
 ## Known baseline issues
 

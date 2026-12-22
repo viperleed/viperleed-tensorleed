@@ -986,7 +986,10 @@ def _decide_cases():
     beams = [(0, 0), (1, 0), (0.5, 0), (1.5, -1), (7, 7), (-0.5, 1), (1, 1),
              (0.9995, 0), (2.002, 0), (0.25, 0.5), (-1.75, 1.5),
              # differs from (0.25, 0.5) by half of the second vector only
-             (0.25, 0)]
+             (0.25, 0),
+             # differ from (0.25, 0) by 5e-4 and 2e-3 of the second vector:
+             # just inside and outside the 1e-3 of DET2
+             (0.25, 0.0005), (0.25, 0.002)]
     return [
         ("decide_normal", "DECIDE at normal incidence: incident, known, fractional and "
          "evanescent beams, and differences just inside and outside 1e-3",
