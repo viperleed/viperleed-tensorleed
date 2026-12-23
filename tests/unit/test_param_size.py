@@ -1,5 +1,5 @@
 """Unit tests of harness/param_size.py on edited case inputs, and of its
-LMAX size tables against the DATA tables of ref-calc.f and the routine-check
+LMAX size tables against the DATA tables of refcalc.f90 and the routine-check
 values."""
 
 __authors__ = (
@@ -46,16 +46,10 @@ def test_derive_sizes_at_lmax_2():
 
 
 def _data_table(source, name):
-    """The values of the fixed-form statement DATA name(1),...,name(n)/v1,...,vn/."""
-    lines = source.splitlines()
-    start = next(i for i, line in enumerate(lines)
-                 if re.match(rf"\s+DATA\s+{name}\(1\)", line, re.I))
-    statement = lines[start]
-    for line in lines[start + 1:]:
-        if len(line) < 6 or line[0] in "cC*!" or line[5] in " 0":
-            break
-        statement += line[6:]
-    values = statement.split("/")[1]
+    """The values of the free-form statement DATA name(1),...,name(n)/v1,...,vn/."""
+    joined = re.sub(r"&[ \t]*\n[ \t]*", "", source)
+    values = re.search(rf"^[ \t]*DATA[ \t]+{name}\(1\)[^/\n]*/([^/\n]*)/", joined,
+                       re.I | re.M).group(1)
     return tuple(int(v) for v in values.split(","))
 
 
@@ -72,7 +66,7 @@ def test_lmax_tables_match_ref_calc_data_and_routine_values(tl_root):
     lengths of the legacy routine-check values (LMAX 2 to 18). At LMAX 1
     (rejected, see test_derive_sizes_rejects_lmax_below_2) NLMS is 0 while
     MNLM is 1, the least array size."""
-    source = (tl_root / "TensErLEED" / "src" / "ref-calc.f").read_text()
+    source = (tl_root / "TensErLEED" / "src" / "refcalc.f90").read_text()
     nca, nlms = _data_table(source, "NCA"), _data_table(source, "NLMS")
     assert len(nca) == len(nlms) == len(MNLMO_BY_LMAX) == len(MNLM_BY_LMAX) == 18
     assert nca == MNLMO_BY_LMAX

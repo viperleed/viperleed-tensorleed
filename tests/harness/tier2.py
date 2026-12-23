@@ -106,14 +106,15 @@ _USE_STATEMENT = re.compile(r"^[ \t]+USE\b", re.I | re.M)
 
 
 def refcalc_unavailable(tl_root):
-    """REFCALC_UNAVAILABLE if the ref-calc driver of tl_root uses a module, else ''.
+    """REFCALC_UNAVAILABLE if viperleed cannot build ref-calc of tl_root, else ''.
 
     viperleed builds ref-calc from lib/lib.tleed* and the first src/ref-calc*
-    only, so it cannot build a ref-calc that needs the module files. Tier 2
-    runs ref-calc for every system, so none of it is possible then.
+    only, so it cannot build a tree without such a driver, or one whose driver
+    needs the module files. Tier 2 runs ref-calc for every system, so none of
+    it is possible then.
     """
     drivers = sorted((Path(tl_root) / "TensErLEED" / "src").glob("ref-calc*"))
-    if drivers and _USE_STATEMENT.search(drivers[0].read_text(errors="replace")):
+    if not drivers or _USE_STATEMENT.search(drivers[0].read_text(errors="replace")):
         return REFCALC_UNAVAILABLE
     return ""
 

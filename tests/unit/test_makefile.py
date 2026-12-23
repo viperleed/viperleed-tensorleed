@@ -63,4 +63,4 @@ def test_incremental_make_rebuilds_objects_using_a_changed_module(tl_root, tmp_p
     assert second.returncode == 0, second.stderr[-3000:]
     compiled = [shlex.split(line)[-1] for line in second.stdout.splitlines()
                 if " -c " in line]
-    assert "src/ref-calc.f" in compiled
+    assert "src/refcalc.f90" in compiled

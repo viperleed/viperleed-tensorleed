@@ -52,7 +52,7 @@ def test_refcalc_param_sizes_follow_from_input(case, run):
 _CHECK = re.compile(r"^[ \t]*if[ \t]*\(([^\n]+?)(?:/=|\.ne\.)([^\n]+?)\)[ \t]*then(.*?)"
                         r"^[ \t]*(?:end[ \t]*if|else)", re.I | re.M | re.S)
 _STOP = re.compile(r"^[ \t]*call[ \t]+stop_with_error\b", re.I | re.M)
-# NAME = MNAME in ref-calc.f: a local copy of a PARAM value
+# NAME = MNAME in refcalc.f90: a local copy of a PARAM value
 _COPY = re.compile(r"^[ \t]+(\w+)[ \t]*=[ \t]*(M\w+)[ \t]*$", re.M)
 _NAME = re.compile(r"[A-Za-z]\w*")
 READERS = ("read_input", "read_geometry")
@@ -72,11 +72,11 @@ def _reader_actuals(driver, reader, name):
     """{dummy name: actual name} of the call of the reader name in the driver source.
 
     The dummy names come from the subroutine statement in the free-form reader."""
-    call = re.search(rf"^[ \t]+CALL[ \t]+{name}[ \t]*\(((?:[^\n]*\n(?:     \S)?)*?[^\n]*)\)[ \t]*$",
+    call = re.search(rf"^[ \t]+CALL[ \t]+{name}[ \t]*\(((?:[^\n]*&\n)*[^\n]*)\)[ \t]*$",
                      driver, re.I | re.M)
     sub = re.search(rf"^[ \t]*subroutine[ \t]+{name}[ \t]*\(([^)]*)\)", reader, re.I | re.M)
-    assert call and sub, f"no {name} call in ref-calc.f or no subroutine in leed_input.f90"
-    actuals = [a.strip() for a in re.sub(r"\n     \S", "", call.group(1)).split(",")]
+    assert call and sub, f"no {name} call in refcalc.f90 or no subroutine in leed_input.f90"
+    actuals = [a.strip() for a in re.sub(r"&\s*\n", "", call.group(1)).split(",")]
     dummies = [d.strip() for d in re.sub(r"&\s*\n\s*&?", "", sub.group(1)).split(",")]
     assert len(actuals) == len(dummies)
     return {d.upper(): a.upper() for d, a in zip(dummies, actuals)}
@@ -87,7 +87,7 @@ def _equality_checks(tl_root):
     stop_with_error of read_input or read_geometry."""
     tl = tl_root / "TensErLEED"
     reader = (tl / "lib" / "leed_input.f90").read_text()
-    driver = (tl / "src" / "ref-calc.f").read_text()
+    driver = (tl / "src" / "refcalc.f90").read_text()
     copies = {local.upper(): param.upper() for local, param in _COPY.findall(driver)}
     defs = _param_definitions(Path(next(iter_runs(("refcalc",)))[1].param).read_text())
 
@@ -123,7 +123,7 @@ def test_strict_sizes_are_the_ones_ref_calc_checks(tl_root):
 
     The checks are read from lib/leed_input.f90 (if (a /= b) then ... call
     stop_with_error), their variables traced to PARAM through the actual
-    arguments of the reader's call in ref-calc.f, its copies (NSITE = MNSITE) and the
+    arguments of the reader's call in refcalc.f90, its copies (NSITE = MNSITE) and the
     PARAMETER definitions (MLMAX1 = MLMAX+1). Explicit sizes in the same
     checks (MNL1*MNL2 against MKNBS) do not count, and no bound size is
     among them. Failing means SIZES classifies a size differently from the

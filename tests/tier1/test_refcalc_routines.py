@@ -93,7 +93,7 @@ def driver(request, tl_root, tmp_path_factory):
     flags = request.param
     workdir = tmp_path_factory.mktemp(f"refcalc-driver-{flags.name}")
     sources = program_sources(tl_root, "refcalc")
-    modules = [src for src in sources if src.suffix == ".f90"]
+    modules = [src for src in sources if src.parent.name == "lib"]
     objects = []
     for src in [*modules, DATA / "driver.f90"]:
         obj = workdir / f"{src.stem}.o"

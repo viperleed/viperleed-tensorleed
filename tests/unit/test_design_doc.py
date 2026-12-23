@@ -1,7 +1,7 @@
 """The ref-calc design document covers every legacy routine.
 
 TensErLEED/doc/refcalc-design.md maps each program unit (PROGRAM, SUBROUTINE,
-FUNCTION, ENTRY) of src/ref-calc.f and lib/lib.tleed.f to its place in the
+FUNCTION, ENTRY) of src/refcalc.f90 and lib/lib.tleed.f to its place in the
 free-form port. These tests take the names from the Fortran sources, so a
 routine the document does not mention fails. The sources declare no COMMON
 block.
@@ -18,12 +18,13 @@ import re
 
 import pytest
 
-LEGACY_SOURCES = ("src/ref-calc.f", "lib/lib.tleed.f")
+LEGACY_SOURCES = ("src/refcalc.f90", "lib/lib.tleed.f")
 DESIGN_DOC = "doc/refcalc-design.md"
 
 # Fixed form: a comment has C, c, * or ! in column 1; statements may start
-# with blanks or a tab.
-_UNIT = re.compile(r"^[ \t]+(?:[\w*]+[ \t]+)*(?:PROGRAM|SUBROUTINE|FUNCTION|ENTRY)"
+# with blanks or a tab. The free-form driver has no comment or continuation
+# line that these patterns could mistake for a statement.
+_UNIT = re.compile(r"^[ \t]*(?:[\w*]+[ \t]+)*(?:PROGRAM|SUBROUTINE|FUNCTION|ENTRY)"
                    r"[ \t]+(\w+)", re.I | re.M)
 _COMMON = re.compile(r"^[ \t]+COMMON[ \t]*(/[ \t]*\w*[ \t]*/)?", re.I | re.M)
 
@@ -60,16 +61,16 @@ def fixture_design_doc(tl_root):
 
 def test_legacy_names_found(tl_root):
     """The source scan finds the main program and subroutines."""
-    assert {"LEED", "CPPP", "TSCATF"} <= set(_routine_names(tl_root))
+    assert {"REFCALC", "CPPP", "TSCATF"} <= set(_routine_names(tl_root))
 
 
 def test_every_routine_in_design_doc(tl_root, design_doc):
-    """Every routine of ref-calc.f and lib.tleed.f appears in the document as a word."""
+    """Every routine of refcalc.f90 and lib.tleed.f appears in the document as a word."""
     missing = [name for name in _routine_names(tl_root)
-               if not re.search(rf"\b{name}\b", design_doc)]
+               if not re.search(rf"\b{name}\b", design_doc, re.I)]
     assert not missing, f"{DESIGN_DOC} does not mention {missing}"
 
 
 def test_no_common_block(tl_root):
-    """ref-calc.f and lib.tleed.f declare no COMMON block."""
+    """refcalc.f90 and lib.tleed.f declare no COMMON block."""
     assert not _common_names(tl_root)
