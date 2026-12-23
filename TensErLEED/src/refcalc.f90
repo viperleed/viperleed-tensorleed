@@ -184,6 +184,7 @@
   REAL VPI,VPIS,VPIO
   REAL EI,EF,DE
   REAL EM,C1,C2,C3,C4,C5,C6,C7,C8,WORKFN,ERED
+  LOGICAL BELOW_EM  ! reduced energy below 1 in the inner potential
 
 !  IFORM : Formatted (1) or unformatted (0) Tensor LEED output
 
@@ -837,103 +838,103 @@
 
   EEV = EI
 
-100   CONTINUE
+  DO  ! energies
 
 !  calculation of energy dependent inner potential from Rundgren's parameters
-! Note AMI: reworked by LH; newest version of EEAS code no longer used 8 coefficient approximation... TODO?  << May be the problem! perhaps we can temporarily deactivate it (--> IF (ERED-1) 120,120,120)?
+! Note AMI: reworked by LH; newest version of EEAS code no longer used 8 coefficient approximation... TODO?  << May be the problem! perhaps we can temporarily deactivate it?
 
-  IF (EM .LT. 0.) GO TO 140
-  IF (EM .EQ. 0.) GO TO 120
+    IF (EM .LT. 0.) THEN
+      WRITE(6,*) "negative kinetic energy EM? Please correct!"
+      STOP
+    END IF
 
-  ERED = (EEV+WORKFN)/EM
-  IF (ERED-1 .LT. 0.) GO TO 130
+    BELOW_EM = .FALSE.
+    IF (EM .NE. 0.) THEN
+      ERED = (EEV+WORKFN)/EM
+      BELOW_EM = ERED-1 .LT. 0.
+    END IF
 
-120   VV = WORKFN-MAX(C1+C2/sqrt(EEV+WORKFN+C3),C4)
-  GOTO 150
+    IF (BELOW_EM) THEN
+      VV = WORKFN-(C5+C6*ERED**2+C7*ERED**4+C8*ERED**6)
+    ELSE
+      VV = WORKFN-MAX(C1+C2/sqrt(EEV+WORKFN+C3),C4)
+    END IF
 
-130   VV = WORKFN-(C5+C6*ERED**2+C7*ERED**4+C8*ERED**6)
-  GOTO 150
+    WRITE(6,*)
+    WRITE(6,160) WORKFN
+    WRITE(6,161) VV
+  160   FORMAT(' work function =',F6.2,' eV')
+  161   FORMAT(' energy offset inside =',F6.2,' eV')
 
-140   WRITE(6,*) "negative kinetic energy EM? Please correct!"
-  STOP
-
-150   CONTINUE
-
-  WRITE(6,*)
-  WRITE(6,160) WORKFN
-  WRITE(6,161) VV
-160   FORMAT(' work function =',F6.2,' eV')
-161   FORMAT(' energy offset inside =',F6.2,' eV')
-
-  VV   =     VV/HARTREE
+    VV   =     VV/HARTREE
 
 !  shift scattering energy by inner potential value VV
 
-  E = EEV/HARTREE + VV
+    E = EEV/HARTREE + VV
 
-  write(6,*) "Energy in crystal: ", E, " Hartrees."
-  write(6,*) "That's ", EEV, " eV in the vacuum."
+    write(6,*) "Energy in crystal: ", E, " Hartrees."
+    write(6,*) "That's ", EEV, " eV in the vacuum."
 
 !  SET LIMITING RADII ON LATTICE SUMS, POSSIBLY DIFFERENT FOR SUBSTRATE
 !  (DCUTS) AND OVERLAYER (DCUTO) (currently DCUTO = DCUTS)
 !  used in lattice_sums ...
 
-  DCUTS =  - 5.0 * SQRT(2.0*E)/(AMIN1(VPI, - 0.05))
-  DCUTO =  - 5.0 * SQRT(2.0*E)/(AMIN1(VPI, - 0.05))
+    DCUTS =  - 5.0 * SQRT(2.0*E)/(AMIN1(VPI, - 0.05))
+    DCUTO =  - 5.0 * SQRT(2.0*E)/(AMIN1(VPI, - 0.05))
 
 !  compute components of incident vector parallel to surface
 
-  KSQ = 2.0*(E-VV)
-  AK  = SQRT(KSQ) * SIN(THETA)
-  AK2 = AK * COS(FI)
-  AK3 = AK * SIN(FI)
+    KSQ = 2.0*(E-VV)
+    AK  = SQRT(KSQ) * SIN(THETA)
+    AK2 = AK * COS(FI)
+    AK3 = AK * SIN(FI)
 
 !  compute components of Tensor LEED output beams parallel to
 !  surface
 
-  DO IBEAM = 1,NT0
+    DO IBEAM = 1,NT0
 
-    DO I = 1,2
-      PSQ(I,IBEAM) = SPQF(1,NPU(IBEAM)) * RAR1(I) + &
-      SPQF(2,NPU(IBEAM)) * RAR2(I)
+      DO I = 1,2
+        PSQ(I,IBEAM) = SPQF(1,NPU(IBEAM)) * RAR1(I) + &
+        SPQF(2,NPU(IBEAM)) * RAR2(I)
+      ENDDO
+
+      AK2M(IBEAM) = - (AK2 + PSQ(1,IBEAM))
+      AK3M(IBEAM) = - (AK3 + PSQ(2,IBEAM))
+
     ENDDO
-
-    AK2M(IBEAM) = - (AK2 + PSQ(1,IBEAM))
-    AK3M(IBEAM) = - (AK3 + PSQ(2,IBEAM))
-
-  ENDDO
 
 !*************************************************************
 !  Calculate atomic t-matrices for each site type
 !*************************************************************
 
-  DR0 = 0.
-  VSITE = 0.
+    DR0 = 0.
+    VSITE = 0.
 
-  DO ISITE = 1,NSITE  ! These loops may be still swapped around, or, perhaps better, swap the indices of TMAT
+    DO ISITE = 1,NSITE  ! These loops may be still swapped around, or, perhaps better, swap the indices of TMAT
 
-    DO IL = 1,L1,1
-      TMAT(ISITE,IL) = 0.
+      DO IL = 1,L1,1
+        TMAT(ISITE,IL) = 0.
+      ENDDO
+
+      DO IEL = 1,NEL,1
+
+        IF (CONC(ISITE,IEL).gt.0.) THEN
+          DRPER = VIB(ISITE,IEL)
+          DRPAR = VIB(ISITE,IEL)
+
+          CALL atomic_tmatrix(IEL,L1,NPSI,NEL,NN1,NN2,NN3,ES,PHSS,E, &
+        VSITE,PPP,DR0,DRPER,DRPAR,T0,T,AF,CAF,PHS,DEL, &
+        CTAB,SUM,BJ)
+
+          CALL accumulate_atomic_tmatrix(CONC(ISITE,IEL),CAF(1:L1), &
+        TMAT(ISITE,1:L1))
+
+        END IF
+
+      ENDDO
+
     ENDDO
-
-    DO IEL = 1,NEL,1
-
-      IF (CONC(ISITE,IEL).gt.0.) THEN
-        DRPER = VIB(ISITE,IEL)
-        DRPAR = VIB(ISITE,IEL)
-
-        CALL atomic_tmatrix(IEL,L1,NPSI,NEL,NN1,NN2,NN3,ES,PHSS,E, &
-      VSITE,PPP,DR0,DRPER,DRPAR,T0,T,AF,CAF,PHS,DEL, &
-      CTAB,SUM,BJ)
-
-        CALL accumulate_atomic_tmatrix(CONC(ISITE,IEL),CAF(1:L1), &
-      TMAT(ISITE,1:L1))
-
-      END IF
-
-    ENDDO
-
-  ENDDO
 
 !Test
 !      write(6,*) "atomic t-matrices: "
@@ -951,328 +952,328 @@
 !  energy and imaginary potential of EPT; prepare_exit_beam sets its
 !  k-parallel
 
-  EPT%energy = E
-  EPT%imaginary_potential = VPI
+    EPT%energy = E
+    EPT%imaginary_potential = VPI
 
-  DO NEXIT = 0, NT0,1
+    DO NEXIT = 0, NT0,1
 
 !*************************************************************
 !  determine what part of the computation is necessary for
 !  current beam and energy
-!  mark 200: skip computation up to second layer
-!  mark 300: skip entire computation for current beam
+!  KNOWN: skip computation up to second layer
+!  not EMERGE: skip entire computation for current beam
 
 !*************************************************************
 
-  CALL prepare_exit_beam(EPT,NEXIT,AK2,AK3,KSQ,AK2M,AK3M, &
-      NT0,LAT,PSQ1,PSQ2,KNOWN,EMERGE,6)
+    CALL prepare_exit_beam(EPT,NEXIT,AK2,AK3,KSQ,AK2M,AK3M, &
+        NT0,LAT,PSQ1,PSQ2,KNOWN,EMERGE,6)
 
-  IF (KNOWN) GO TO 200
-  IF (.NOT.EMERGE) GO TO 300
+    IF (.NOT.KNOWN) THEN
+      IF (.NOT.EMERGE) CYCLE
 
 !*************************************************************
 !  begin computation of scattering properties up to
 !  2nd layer
 !*************************************************************
 
-  write(6,*) "Compute layer diffraction matrices, NEXIT =", NEXIT
+      write(6,*) "Compute layer diffraction matrices, NEXIT =", NEXIT
 
 !  choose appropriate beams
-  CALL SELECT_BEAMS(KNBS,KNB,SPQ,SPQF,KNT,NPU,NPUN, &
-      EPT%k_parallel(1),EPT%k_parallel(2),E,TST, &
-      NB,PQ,PQF,NPUC,MPU,NT,NP)
+      CALL SELECT_BEAMS(KNBS,KNB,SPQ,SPQF,KNT,NPU,NPUN, &
+          EPT%k_parallel(1),EPT%k_parallel(2),E,TST, &
+          NB,PQ,PQF,NPUC,MPU,NT,NP)
 
 !  compute lattice sums
 !  (NLS = NL is necessary, cf. appendix B of Van Hove / Tong 1979)
 
-  NLS = NL
+      NLS = NL
 !     While the next call seems not to depend on the beams, it
 !     actually does via EPT (energy, k-parallel, imaginary potential),
 !     whose k-parallel prepare_exit_beam may have changed above
-  CALL  lattice_sums (FLMS,V,JJS,NL,NLS,DCUTS,LAT,LMAX,KLM,EPT)
+      CALL  lattice_sums (FLMS,V,JJS,NL,NLS,DCUTS,LAT,LMAX,KLM,EPT)
 
 !*************************************************************
 !  compute (plane-wave) scattering matrices for each layer type
 !  and (angular momentum) x-matrices
 !*************************************************************
 
-  DO ILTYPE = 1,NLTYPE,1
+      DO ILTYPE = 1,NLTYPE,1
 
 !  initialize working matrices
 
-        DO J = 1,MKNT
-          DO I = 1,MKNT
-            ROP(I,J) = 0.
-            TOP(I,J) = 0.
-            ROM(I,J) = 0.
-            TOM(I,J) = 0.
-          ENDDO
-        ENDDO
+            DO J = 1,MKNT
+              DO I = 1,MKNT
+                ROP(I,J) = 0.
+                TOP(I,J) = 0.
+                ROM(I,J) = 0.
+                TOM(I,J) = 0.
+              ENDDO
+            ENDDO
 
 !  initialize storage
 
-        DO J = 1,MKNT
-          DO I = 1,MKNT
-            REPSTO(ILTYPE,I,J)  = 0.
-            TRAPSTO(ILTYPE,I,J) = 0.
-            REMSTO(ILTYPE,I,J)  = 0.
-            TRAMSTO(ILTYPE,I,J) = 0.
-          ENDDO
-        ENDDO
+            DO J = 1,MKNT
+              DO I = 1,MKNT
+                REPSTO(ILTYPE,I,J)  = 0.
+                TRAPSTO(ILTYPE,I,J) = 0.
+                REMSTO(ILTYPE,I,J)  = 0.
+                TRAMSTO(ILTYPE,I,J) = 0.
+              ENDDO
+            ENDDO
 
-    IF (NSUB(ILTYPE).eq.1) THEN  ! Bravais layer
+        IF (NSUB(ILTYPE).eq.1) THEN  ! Bravais layer
 
 !          use bravais_layer_matrices to compute scattering matrices for a bravais layer
 
 !  set default values for temp-treatment - obsolete
 !  DRPER,DRPAR,DR0 not used
 
-      DRPER=VIB(STYPE(ILTYPE,1),1)
-      DRPAR=VIB(STYPE(ILTYPE,1),1)
+          DRPER=VIB(STYPE(ILTYPE,1),1)
+          DRPAR=VIB(STYPE(ILTYPE,1),1)
 
-      DO IL=1,LMAX1
-        CAF(IL) = TMAT(STYPE(ILTYPE,1),IL)
-      ENDDO
+          DO IL=1,LMAX1
+            CAF(IL) = TMAT(STYPE(ILTYPE,1),IL)
+          ENDDO
 
-      LAY = LATT(ILTYPE)
+          LAY = LATT(ILTYPE)
 
 !  slightly different calls for substrate or overlayer types
 
 !  START WITH OVERLAYER (LAY == 1)
 
-      IF (LAY.eq.1) THEN
+          IF (LAY.eq.1) THEN
 
-        TV  = TVB
-        NLL = 1
-        NA  = 0
-        NAA = NT
+            TV  = TVB
+            NLL = 1
+            NA  = 0
+            NAA = NT
 
-        CALL bravais_layer_matrices(ROP,TOP,NAA,AMULT, &
-      CYLM,PQ,NT,FLMS,FLM,V,NL,NA, &
-      NLL,CAF,CAF,LMAX,LX,LXI,LMMAX,KLM,XEV,XOD, &
-      LEV,LOD,YLM,YLME,YLMO,IPLE,IPLO,CLM,NLM, &
-      XEVST,XODST,EPT,TV)
+            CALL bravais_layer_matrices(ROP,TOP,NAA,AMULT, &
+          CYLM,PQ,NT,FLMS,FLM,V,NL,NA, &
+          NLL,CAF,CAF,LMAX,LX,LXI,LMMAX,KLM,XEV,XOD, &
+          LEV,LOD,YLM,YLME,YLMO,IPLE,IPLO,CLM,NLM, &
+          XEVST,XODST,EPT,TV)
 
 ! THEN BULK (LAY == 2)
 
-      ELSE IF (LAY.eq.2) THEN
+          ELSE IF (LAY.eq.2) THEN
 
-        TV  = TVA
-        NLL = NL
-        NA  = 0
+            TV  = TVA
+            NLL = NL
+            NA  = 0
 
-        DO IBS = 1,KNBS
+            DO IBS = 1,KNBS
 
-          NAA = NB(IBS)
+              NAA = NB(IBS)
 
-          CALL bravais_layer_matrices(ROP,TOP,NAA,AMULT, &
-      CYLM,PQ,NT,FLMS,FLM,V,NL,NA, &
-      NLL,CAF,CAF,LMAX,LX,LXI,LMMAX,KLM,XEV, &
-      XOD,LEV,LOD,YLM,YLME,YLMO,IPLE,IPLO,CLM, &
-      NLM,XEVST,XODST,EPT,TV)
+              CALL bravais_layer_matrices(ROP,TOP,NAA,AMULT, &
+          CYLM,PQ,NT,FLMS,FLM,V,NL,NA, &
+          NLL,CAF,CAF,LMAX,LX,LXI,LMMAX,KLM,XEV, &
+          XOD,LEV,LOD,YLM,YLME,YLMO,IPLE,IPLO,CLM, &
+          NLM,XEVST,XODST,EPT,TV)
 
-          NA  = NA + NB(IBS)
+              NA  = NA + NB(IBS)
 
-        ENDDO
+            ENDDO
 
-      END IF
+          END IF
 
 !  Test ! TODO @MR can be removed?
 !          write(6,*) "Diffraction matrices of layer type ",ILTYPE
 !          call OUTMAT(ROP,TOP,ROP,TOP,NOUT,NT)
 
-      DO J = 1,MKNT
-        DO I = 1,MKNT
-          REPSTO(ILTYPE,I,J)  = ROP(I,J)
-          TRAPSTO(ILTYPE,I,J) = TOP(I,J)
-          REMSTO(ILTYPE,I,J)  = ROP(I,J)
-          TRAMSTO(ILTYPE,I,J) = TOP(I,J)
-        ENDDO
-      ENDDO
+          DO J = 1,MKNT
+            DO I = 1,MKNT
+              REPSTO(ILTYPE,I,J)  = ROP(I,J)
+              TRAPSTO(ILTYPE,I,J) = TOP(I,J)
+              REMSTO(ILTYPE,I,J)  = ROP(I,J)
+              TRAMSTO(ILTYPE,I,J) = TOP(I,J)
+            ENDDO
+          ENDDO
 
 !  store X-matrix separately
 
-      IF ((NL.eq.1).or.(LAY.eq.1)) THEN
-        DO JLEV = 1,MLEV
-          DO ILEV = 1,MLEV
-            XEVSTO(ILEV,JLEV,LBRAV(ILTYPE)) = XEVST(ILEV,JLEV)
-          ENDDO
-        ENDDO
-        DO JLOD = 1,MLOD
-          DO ILOD = 1,MLOD
-            XODSTO(ILOD,JLOD,LBRAV(ILTYPE)) = XODST(ILOD,JLOD)
-          ENDDO
-        ENDDO
-      END IF
+          IF ((NL.eq.1).or.(LAY.eq.1)) THEN
+            DO JLEV = 1,MLEV
+              DO ILEV = 1,MLEV
+                XEVSTO(ILEV,JLEV,LBRAV(ILTYPE)) = XEVST(ILEV,JLEV)
+              ENDDO
+            ENDDO
+            DO JLOD = 1,MLOD
+              DO ILOD = 1,MLOD
+                XODSTO(ILOD,JLOD,LBRAV(ILTYPE)) = XODST(ILOD,JLOD)
+              ENDDO
+            ENDDO
+          END IF
 
-    ELSE  ! NSUB(ILTYPE) > 1, i.e., composite layer
+        ELSE  ! NSUB(ILTYPE) > 1, i.e., composite layer
 
 !  For a composite layer use composite_layer_matrices instead of bravais_layer_matrices
 !  set some default quantities
 
-      NLAY = NSUB(ILTYPE)
-      NLAY2= NLAY * (NLAY-1)/2
-      LMG  = NLAY2*LMMAX*2
-      LMN  = NLAY * LMMAX
-      LM2N = 2 * LMN
-      L2M  = MN
+          NLAY = NSUB(ILTYPE)
+          NLAY2= NLAY * (NLAY-1)/2
+          LMG  = NLAY2*LMMAX*2
+          LMN  = NLAY * LMMAX
+          LM2N = 2 * LMN
+          L2M  = MN
 
 !  set sublattice characterisation
 
-      NTAU = 0
+          NTAU = 0
 
-      DO ISITE = 1,NSITE,1
-        TAUNO(ISITE) = 0
-      ENDDO
-
-      DO ISUB=1,NSUB(ILTYPE),1
-
-        IF (TAUNO(STYPE(ILTYPE,ISUB)).eq.0) THEN
-
-          NTAU = NTAU+1
-          TAUNO(STYPE(ILTYPE,ISUB)) = NTAU
-
-          DO IL=1,LMAX1
-            TSF(NTAU,IL) = TMAT(STYPE(ILTYPE,ISUB),IL)
+          DO ISITE = 1,NSITE,1
+            TAUNO(ISITE) = 0
           ENDDO
 
-        END IF
+          DO ISUB=1,NSUB(ILTYPE),1
 
-        LPS(ISUB) = TAUNO(STYPE(ILTYPE,ISUB))
+            IF (TAUNO(STYPE(ILTYPE,ISUB)).eq.0) THEN
 
-      ENDDO
+              NTAU = NTAU+1
+              TAUNO(STYPE(ILTYPE,ISUB)) = NTAU
+
+              DO IL=1,LMAX1
+                TSF(NTAU,IL) = TMAT(STYPE(ILTYPE,ISUB),IL)
+              ENDDO
+
+            END IF
+
+            LPS(ISUB) = TAUNO(STYPE(ILTYPE,ISUB))
+
+          ENDDO
 
 !  copy sublayer positions onto correct grid POS
 
-      CALL copy_subplane_positions(POS,SUBPOS,NLTYPE,NNSUB,NLAY, &
-      ILTYPE)
+          CALL copy_subplane_positions(POS,SUBPOS,NLTYPE,NNSUB,NLAY, &
+          ILTYPE)
 
-      LMT = NTAU*LMMAX
-      LAY = LATT(ILTYPE)
+          LMT = NTAU*LMMAX
+          LAY = LATT(ILTYPE)
 
-      IF (LAY.eq.1) THEN  ! 'overlayer'
+          IF (LAY.eq.1) THEN  ! 'overlayer'
 
-        TV1 = TVB
-        NA  = 0
-        NS  = 0
-        NAA = NT
+            TV1 = TVB
+            NA  = 0
+            NS  = 0
+            NAA = NT
 
-        CALL composite_layer_matrices( &
-      ROP, TOP, ROM, TOM, NAA, AMULT, CYLM, PQ, NT, FLMS, FLM, &
-      NL, LXI, LT, LXM, LMMAX, KLM, XEV, LEV, LEV2, TAU, LMT, &
-      TAUG, TAUGM, CLM, NLM, POS, POSS, MGH, NLAY, DRL, NLAY2, &
-      NUGH, NGEQ, TEST, GH, LMG, RG, RG_PERP, TS, LMN, TG, &
-      LM2N, VT, CAA, NCAA, TH, IPL, TSF, LPS, LPSS, NORD, &
-      NNSUB, LMAX1, XH, HGHD, L2M, RG1, RG2, &
-      TENSOV(:,:,:,LCOMP(ILTYPE)), NA, NS, LAY, NTAU, TSTS, &
-      TV1, DCUTS, LMAX, LAT, EPT &
-      )
+            CALL composite_layer_matrices( &
+          ROP, TOP, ROM, TOM, NAA, AMULT, CYLM, PQ, NT, FLMS, FLM, &
+          NL, LXI, LT, LXM, LMMAX, KLM, XEV, LEV, LEV2, TAU, LMT, &
+          TAUG, TAUGM, CLM, NLM, POS, POSS, MGH, NLAY, DRL, NLAY2, &
+          NUGH, NGEQ, TEST, GH, LMG, RG, RG_PERP, TS, LMN, TG, &
+          LM2N, VT, CAA, NCAA, TH, IPL, TSF, LPS, LPSS, NORD, &
+          NNSUB, LMAX1, XH, HGHD, L2M, RG1, RG2, &
+          TENSOV(:,:,:,LCOMP(ILTYPE)), NA, NS, LAY, NTAU, TSTS, &
+          TV1, DCUTS, LMAX, LAT, EPT &
+          )
 
-      ELSE IF (LAY.eq.2) THEN  ! bulk
+          ELSE IF (LAY.eq.2) THEN  ! bulk
 
-        TV1 = TVA
-        NA = 0
-        NS = 0
+            TV1 = TVA
+            NA = 0
+            NS = 0
 
-        DO IBS = 1, KNBS
+            DO IBS = 1, KNBS
 
-          NAA = NB(IBS)
+              NAA = NB(IBS)
 
-          CALL composite_layer_matrices( &
-      ROP, TOP, ROM, TOM, NAA, AMULT, CYLM, PQ, NT, FLMS, &
-      FLM, NL, LXI, LT, LXM, LMMAX, KLM, XEV, LEV, LEV2, TAU, &
-      LMT, TAUG, TAUGM, CLM, NLM, POS, POSS, MGH, NLAY, DRL, &
-      NLAY2, NUGH, NGEQ, TEST, GH, LMG, RG, RG_PERP, TS, LMN, &
-      TG, LM2N, VT, CAA, NCAA, TH, IPL, TSF, LPS, LPSS, &
-      NORD, NNSUB, LMAX1, XH, HGHD, L2M, RG1, RG2, &
-      TENSOV(:,:,:,LCOMP(ILTYPE)), NA, NS, LAY, NTAU, TSTS, &
-      TV1, DCUTS, LMAX, LAT, EPT &
-      )
+              CALL composite_layer_matrices( &
+          ROP, TOP, ROM, TOM, NAA, AMULT, CYLM, PQ, NT, FLMS, &
+          FLM, NL, LXI, LT, LXM, LMMAX, KLM, XEV, LEV, LEV2, TAU, &
+          LMT, TAUG, TAUGM, CLM, NLM, POS, POSS, MGH, NLAY, DRL, &
+          NLAY2, NUGH, NGEQ, TEST, GH, LMG, RG, RG_PERP, TS, LMN, &
+          TG, LM2N, VT, CAA, NCAA, TH, IPL, TSF, LPS, LPSS, &
+          NORD, NNSUB, LMAX1, XH, HGHD, L2M, RG1, RG2, &
+          TENSOV(:,:,:,LCOMP(ILTYPE)), NA, NS, LAY, NTAU, TSTS, &
+          TV1, DCUTS, LMAX, LAT, EPT &
+          )
 
-          NA  = NA + NB(IBS)
-          NS  = NS + NB(IBS)
+              NA  = NA + NB(IBS)
+              NS  = NS + NB(IBS)
 
-        ENDDO
+            ENDDO
 
-      END IF  ! Bravais vs composite
+          END IF  ! Bravais vs composite
 
 !Test
 !          write(6,*) "Diffraction matrices of layer type ",ILTYPE
 !          call OUTMAT(ROP,TOP,ROM,TOM,NOUT,NT)
 
-      DO J = 1,MKNT
-        DO I = 1,MKNT
-          REPSTO(ILTYPE,I,J)  = ROP(I,J)
-          TRAPSTO(ILTYPE,I,J) = TOP(I,J)
-          REMSTO(ILTYPE,I,J)  = ROM(I,J)
-          TRAMSTO(ILTYPE,I,J) = TOM(I,J)
-        ENDDO
-      ENDDO
+          DO J = 1,MKNT
+            DO I = 1,MKNT
+              REPSTO(ILTYPE,I,J)  = ROP(I,J)
+              TRAPSTO(ILTYPE,I,J) = TOP(I,J)
+              REMSTO(ILTYPE,I,J)  = ROM(I,J)
+              TRAMSTO(ILTYPE,I,J) = TOM(I,J)
+            ENDDO
+          ENDDO
 
-    END IF
+        END IF
 
-  ENDDO  ! ILTYPE, loop through layers to construct R,T matrices
+      ENDDO  ! ILTYPE, loop through layers to construct R,T matrices
 
 !  bravais_layer_amplitudes needs CYLM for all NT beams. With KNBS > 1, bravais_layer_matrices
 !  and composite_layer_matrices leave only rows 1..NB of the last beam set
 !  (without the offset NA), so compute all NT rows here, if any
 !  tensor is requested. AMULT is working space.
 
-  IF (ANY_TENS.EQ.1) THEN
-    CALL beams_ylm(CYLM,AMULT,PQ,NT,NT,0,EPT,LMAX,LMMAX,YLM)
-  ENDIF
+      IF (ANY_TENS.EQ.1) THEN
+        CALL beams_ylm(CYLM,AMULT,PQ,NT,NT,0,EPT,LMAX,LMMAX,YLM)
+      ENDIF
 
 !*************************************************************
 !  next, compute intra-crystal scattering matrices up to
 !  second layer in plane wave representation
 !*************************************************************
 
-  IF (TSLAB.eq.0) THEN
+      IF (TSLAB.eq.0) THEN
 
 !  compute bulk reflection matrix using layer_doubling instead of subref for generality
 !  Since an alternating stacking sequence of two different layer types must be
 !  possible in bulk (e.g. hcp stacking sequence, ordered alloys), a call to
 !  combine_bulk_layers is necessary before!)
 
-    DO JBEAM = 1,MKNT
-      DO IBEAM = 1,MKNT
+        DO JBEAM = 1,MKNT
+          DO IBEAM = 1,MKNT
 
-        RAMP(IBEAM,JBEAM) = REPSTO(TOPLAYB,IBEAM,JBEAM)
-        TAPP(IBEAM,JBEAM) = TRAPSTO(TOPLAYB,IBEAM,JBEAM)
-        RAPM(IBEAM,JBEAM) = REMSTO(TOPLAYB,IBEAM,JBEAM)
-        TAMM(IBEAM,JBEAM) = TRAMSTO(TOPLAYB,IBEAM,JBEAM)
+            RAMP(IBEAM,JBEAM) = REPSTO(TOPLAYB,IBEAM,JBEAM)
+            TAPP(IBEAM,JBEAM) = TRAPSTO(TOPLAYB,IBEAM,JBEAM)
+            RAPM(IBEAM,JBEAM) = REMSTO(TOPLAYB,IBEAM,JBEAM)
+            TAMM(IBEAM,JBEAM) = TRAMSTO(TOPLAYB,IBEAM,JBEAM)
 
-        RBMP(IBEAM,JBEAM) = REPSTO(BOTLAYB,IBEAM,JBEAM)
-        TBPP(IBEAM,JBEAM) = TRAPSTO(BOTLAYB,IBEAM,JBEAM)
-        RBPM(IBEAM,JBEAM) = REMSTO(BOTLAYB,IBEAM,JBEAM)
-        TBMM(IBEAM,JBEAM) = TRAMSTO(BOTLAYB,IBEAM,JBEAM)
+            RBMP(IBEAM,JBEAM) = REPSTO(BOTLAYB,IBEAM,JBEAM)
+            TBPP(IBEAM,JBEAM) = TRAPSTO(BOTLAYB,IBEAM,JBEAM)
+            RBPM(IBEAM,JBEAM) = REMSTO(BOTLAYB,IBEAM,JBEAM)
+            TBMM(IBEAM,JBEAM) = TRAMSTO(BOTLAYB,IBEAM,JBEAM)
 
-      ENDDO
-    ENDDO
+          ENDDO
+        ENDDO
 
-    CALL combine_bulk_layers(RAMP, TAPP, RAPM, TAMM, RBMP, TBPP, &
-      RBPM, TBMM, ASBULK, NT, PQ, S1, S2, PP, &
-      JNT, EPT)
+        CALL combine_bulk_layers(RAMP, TAPP, RAPM, TAMM, RBMP, TBPP, &
+          RBPM, TBMM, ASBULK, NT, PQ, S1, S2, PP, &
+          JNT, EPT)
 
-    CALL layer_doubling(RAMP, TAPP, RBPM, TBMM, NT, &  ! There still may be room for optimization by doing doubling with matrix inversion rather than iteration
-      S1, S2, S3, S4, RAPM, TAMM, &  ! All used as working spaces only!
-      PP, JNT, PQ, ASA, EPT, CTRL)
+        CALL layer_doubling(RAMP, TAPP, RBPM, TBMM, NT, &  ! There still may be room for optimization by doing doubling with matrix inversion rather than iteration
+          S1, S2, S3, S4, RAPM, TAMM, &  ! All used as working spaces only!
+          PP, JNT, PQ, ASA, EPT, CTRL)
 
-    DO JBEAM = 1,MKNT,1
-      DO IBEAM = 1,MKNT,1
-        REABOV(IBEAM,JBEAM) = RAMP(IBEAM,JBEAM)
-      ENDDO
-    ENDDO
+        DO JBEAM = 1,MKNT,1
+          DO IBEAM = 1,MKNT,1
+            REABOV(IBEAM,JBEAM) = RAMP(IBEAM,JBEAM)
+          ENDDO
+        ENDDO
 
-  ELSE
+      ELSE
 
-    DO JBEAM = 1,MKNT,1
-      DO IBEAM = 1,MKNT,1
-        REABOV(IBEAM,JBEAM) = CMPLX(0.,0.)
-      ENDDO
-    ENDDO
+        DO JBEAM = 1,MKNT,1
+          DO IBEAM = 1,MKNT,1
+            REABOV(IBEAM,JBEAM) = CMPLX(0.,0.)
+          ENDDO
+        ENDDO
 
-  END IF  ! TSLAB.eq.0, i.e., use a bulk reflection matrix or not
+      END IF  ! TSLAB.eq.0, i.e., use a bulk reflection matrix or not
 
 !  stack remaining layers up to second layer, feeding REBELO with the
 !  reflection matrix of the previous step, REABOV, and save the effective
@@ -1282,59 +1283,59 @@
 !          write(6,*) "Bulk reflection matrix"
 !          call OUTMAT(REABOV,REABOV,REABOV,REABOV,NOUT,NT)
 
-  DO ISTACK = NSTACK,2,-1
+      DO ISTACK = NSTACK,2,-1
 
-    DO JBEAM = 1,MKNT
-      DO IBEAM = 1,MKNT
+        DO JBEAM = 1,MKNT
+          DO IBEAM = 1,MKNT
 
-        RAMP(IBEAM,JBEAM) = REPSTO(LTYPE(ISTACK),IBEAM,JBEAM)
-        TAPP(IBEAM,JBEAM) = TRAPSTO(LTYPE(ISTACK),IBEAM,JBEAM)
-        RAPM(IBEAM,JBEAM) = REMSTO(LTYPE(ISTACK),IBEAM,JBEAM)
-        TAMM(IBEAM,JBEAM) = TRAMSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+            RAMP(IBEAM,JBEAM) = REPSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+            TAPP(IBEAM,JBEAM) = TRAPSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+            RAPM(IBEAM,JBEAM) = REMSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+            TAMM(IBEAM,JBEAM) = TRAMSTO(LTYPE(ISTACK),IBEAM,JBEAM)
 
-        REBELO(IBEAM,JBEAM) = REABOV(IBEAM,JBEAM)
+            REBELO(IBEAM,JBEAM) = REABOV(IBEAM,JBEAM)
 
-      ENDDO
-    ENDDO
+          ENDDO
+        ENDDO
 
-    DO I = 1,3
-      ASV(I) = LDIST(ISTACK,I)
-    ENDDO
+        DO I = 1,3
+          ASV(I) = LDIST(ISTACK,I)
+        ENDDO
 
-    CALL stack_layer(RAMP, TAPP, RAPM, TAMM, REBELO, REABOV, ASV, &  ! << optimize? TODO
-      NT, PQ, EFSCAM(:,:,ISTACK), &
-      EFSCAP(:,:,ISTACK), XS, PP, JNT, EPT)
+        CALL stack_layer(RAMP, TAPP, RAPM, TAMM, REBELO, REABOV, ASV, &  ! << optimize? TODO
+          NT, PQ, EFSCAM(:,:,ISTACK), &
+          EFSCAP(:,:,ISTACK), XS, PP, JNT, EPT)
 
 !Test
 !          write(6,*) "reflection matrix with layer ",ISTACK
 !          call OUTMAT(REABOV,REABOV,REABOV,REABOV,NOUT,NT)
 
-  ENDDO  ! ISTACK
+      ENDDO  ! ISTACK
 
 !*************************************************************
 !  add top layer and compute outgoing amplitudes XI
 !*************************************************************
 
-  DO JBEAM = 1,MKNT
-    DO IBEAM = 1,MKNT
+      DO JBEAM = 1,MKNT
+        DO IBEAM = 1,MKNT
 
-      RAMP(IBEAM,JBEAM) = REPSTO(LTYPE(1),IBEAM,JBEAM)
-      TAPP(IBEAM,JBEAM) = TRAPSTO(LTYPE(1),IBEAM,JBEAM)
-      RAPM(IBEAM,JBEAM) = REMSTO(LTYPE(1),IBEAM,JBEAM)
-      TAMM(IBEAM,JBEAM) = TRAMSTO(LTYPE(1),IBEAM,JBEAM)
+          RAMP(IBEAM,JBEAM) = REPSTO(LTYPE(1),IBEAM,JBEAM)
+          TAPP(IBEAM,JBEAM) = TRAPSTO(LTYPE(1),IBEAM,JBEAM)
+          RAPM(IBEAM,JBEAM) = REMSTO(LTYPE(1),IBEAM,JBEAM)
+          TAMM(IBEAM,JBEAM) = TRAMSTO(LTYPE(1),IBEAM,JBEAM)
 
-    ENDDO
-  ENDDO
+        ENDDO
+      ENDDO
 
-  DO I = 1,3
-    ASV(I) = LDIST(1,I)
-  ENDDO
+      DO I = 1,3
+        ASV(I) = LDIST(1,I)
+      ENDDO
 
 !     2021-08-26 Michele Riva: Compute the propagators for beams between
 !     vacuum and top layer, as well as between top layer and the rest of
 !     the stack. These are necessary in ADREF2T to compute the actual
 !     amplitudes. The propagators are stored in WK.
-  CALL top_layer_propagators(EPT, PQ, ASE, ASV, NT, WK)
+      CALL top_layer_propagators(EPT, PQ, ASE, ASV, NT, WK)
 
 !     2021-08-26 Michele Riva: Also compute the complex multiple-scattering
 !     matrix between beams propagating right below the top layer and toward
@@ -1342,15 +1343,15 @@
 !     scattering of beam j (right below the top layer) into beam i after
 !     an infinite number of 'reflections' between the rest of the stack and
 !     the top layer from below, and propagated to right below the top layer
-  CALL top_layer_multiple_scattering(RAPM, REABOV, WK, S1, &
-      PIVOT, NT)
+      CALL top_layer_multiple_scattering(RAPM, REABOV, WK, S1, &
+          PIVOT, NT)
+
+    END IF  ! .NOT.KNOWN
 
 !*************************************************************
 !  continue computation here if diffraction matrices up to 2nd
 !  layer were already known
 !*************************************************************
-
-200   CONTINUE
 
 !     2021-08-25 Michele Riva: move the check that was before
 !     done in ADREF2T for each of the beams to be written out. This
@@ -1359,17 +1360,17 @@
 !     BEAMIN is merely a control integer (== 0 if the current beam is
 !     not found in the selected beam set).
 
-  BEAMIN = 0
-  DO I = 1, NT
-    IF ((ABS(PSQ1 + PQ(1,I)) .LT. 1.E-05) .AND. &
-      (ABS(PSQ2 + PQ(2,I)) .LT. 1.E-05)) THEN
-      BEAMIN = I
-      EXIT
+    BEAMIN = 0
+    DO I = 1, NT
+      IF ((ABS(PSQ1 + PQ(1,I)) .LT. 1.E-05) .AND. &
+        (ABS(PSQ2 + PQ(2,I)) .LT. 1.E-05)) THEN
+        BEAMIN = I
+        EXIT
+      ENDIF
+    ENDDO
+    IF (BEAMIN.EQ.0) THEN
+      STOP 'BEAM NOT IN OUTPUT BEAMSET'
     ENDIF
-  ENDDO
-  IF (BEAMIN.EQ.0) THEN
-    STOP 'BEAM NOT IN OUTPUT BEAMSET'
-  ENDIF
 
 !     2021-08-26 Michele Riva: Modify the call to ADREF2T (also reimplemented).
 !     Amplitudes need to be recalculated (1) for the (0, 0) beam,
@@ -1379,44 +1380,44 @@
 !     out the tensors further below (via FINAL1/FINALOV). It is in ADREF2T that
 !     the topmost layer is added on top of the stack, which up to now only
 !     included the substrate (bulk) and the rest of the 'surface' layers.
-  IF ((NEXIT.EQ.0).OR.(ANY_TENS.EQ.1)) THEN
-    CALL top_layer_amplitudes(RAMP, TAPP, TAMM, REABOV, S1, PIVOT, &
-      WK, XI, NT, APLUS, AMINUS, ADOWN, &
-      BEAMIN)
-    CONTINUE
-  ENDIF
+    IF ((NEXIT.EQ.0).OR.(ANY_TENS.EQ.1)) THEN
+      CALL top_layer_amplitudes(RAMP, TAPP, TAMM, REABOV, S1, PIVOT, &
+        WK, XI, NT, APLUS, AMINUS, ADOWN, &
+        BEAMIN)
+      CONTINUE
+    ENDIF
 
 !*************************************************************
 !  full dyn. part of calculation finished here - if NEXIT = 0,
 !  write all available output before proceeding
 !*************************************************************
 
-  IF (NEXIT.eq.0) THEN
+    IF (NEXIT.eq.0) THEN
 
 !  7 is output unit - file fd.out
 
-    CALL beam_intensities(EPT,NT,XI,PQ,VV,THETA,FI,MPU,NPUC, &
-      AT,ATP,XIST)
-    CALL write_intensities(7,EEV,AIDENT,ATP(1:MPU))
-    CALL write_beam_amplitudes(8,EEV,AIDENT,XIST(1:MPU))
+      CALL beam_intensities(EPT,NT,XI,PQ,VV,THETA,FI,MPU,NPUC, &
+        AT,ATP,XIST)
+      CALL write_intensities(7,EEV,AIDENT,ATP(1:MPU))
+      CALL write_beam_amplitudes(8,EEV,AIDENT,XIST(1:MPU))
 
-    DO ISTACK = 1,NSTACK,1
-      IF (TENS(ISTACK).eq.1) THEN
-        DO ISUB = 1,NSUB(LTYPE(ISTACK)),1
+      DO ISTACK = 1,NSTACK,1
+        IF (TENS(ISTACK).eq.1) THEN
+          DO ISUB = 1,NSUB(LTYPE(ISTACK)),1
 
-          DO IL=1,LMAX1
-            CAF(IL) = TMAT(STYPE(LTYPE(ISTACK),ISUB),IL)
+            DO IL=1,LMAX1
+              CAF(IL) = TMAT(STYPE(LTYPE(ISTACK),ISUB),IL)
+            ENDDO
+
+            CALL output_beam_amplitudes(NT,PQF,XI,SPQF,NT0,NPU,XIST)
+            CALL write_tensor_energy(OUTNO(ISTACK,ISUB),IFORM,E,VPIS, &
+        VPIO,VV,CAF(1:L1),XIST(1:NT0))
+
           ENDDO
+        END IF
+      ENDDO
 
-          CALL output_beam_amplitudes(NT,PQF,XI,SPQF,NT0,NPU,XIST)
-          CALL write_tensor_energy(OUTNO(ISTACK,ISUB),IFORM,E,VPIS, &
-      VPIO,VV,CAF(1:L1),XIST(1:NT0))
-
-        ENDDO
-      END IF
-    ENDDO
-
-  END IF
+    END IF
 
 !******************************************************************
 !  next, produce and write Tensor components: output wavefield ALM
@@ -1425,127 +1426,125 @@
 !  his later definition (and so is his computational chapter)
 !******************************************************************
 
-  DO ISTACK = 1,NSTACK,1
+    DO ISTACK = 1,NSTACK,1
 
 ! Michele Riva & Florian Kraushofer: add .and.(TENS(ISTACK).eq.1)
 ! to prevent unnecessary calculation in case no tensor output
 ! is required.
 
-    IF ((ISTACK.ge.2).and.(TENS(ISTACK).eq.1)) THEN
+      IF ((ISTACK.ge.2).and.(TENS(ISTACK).eq.1)) THEN
 
 !  compute (plane-wave) wave-field onto and from current layer using the
 !  known wave-field from above
 
-      DO IBEAM = 1,MKNT
+        DO IBEAM = 1,MKNT
 
-        APLUS(IBEAM) = ADOWN(IBEAM)
+          APLUS(IBEAM) = ADOWN(IBEAM)
 
-      ENDDO
+        ENDDO
 
-      CALL multiply_amplitudes(APLUS, AMINUS, &
-      EFSCAM(:,:,ISTACK), NT)
-      CALL multiply_amplitudes(APLUS, ADOWN, &
-      EFSCAP(:,:,ISTACK), NT)
+        CALL multiply_amplitudes(APLUS, AMINUS, &
+        EFSCAM(:,:,ISTACK), NT)
+        CALL multiply_amplitudes(APLUS, ADOWN, &
+        EFSCAP(:,:,ISTACK), NT)
 
-    END IF
+      END IF
 
 !  produce ALM and output if desired
 
 
-    IF (TENS(ISTACK).eq.1) THEN
+      IF (TENS(ISTACK).eq.1) THEN
 
-      IF (NSUB(LTYPE(ISTACK)).eq.1) THEN
+        IF (NSUB(LTYPE(ISTACK)).eq.1) THEN
 
-        ISUB = 1
+          ISUB = 1
 
-        DO ILEV = 1,MLEV
-          DO JLEV = 1,MLEV
-            XEVST(ILEV,JLEV) = &
-      XEVSTO(ILEV,JLEV,LBRAV(LTYPE(ISTACK)))
+          DO ILEV = 1,MLEV
+            DO JLEV = 1,MLEV
+              XEVST(ILEV,JLEV) = &
+        XEVSTO(ILEV,JLEV,LBRAV(LTYPE(ISTACK)))
+            ENDDO
           ENDDO
-        ENDDO
-        DO ILOD = 1,MLOD
-          DO JLOD = 1,MLOD
-            XODST(ILOD,JLOD) = &
-      XODSTO(ILOD,JLOD,LBRAV(LTYPE(ISTACK)))
-          ENDDO
-        ENDDO
-
-        CALL bravais_layer_amplitudes(ALM,A0LM,APLUS,AMINUS,CYLM, &
-      XODST,XEVST,IPLO,IPLE,LMAX,LMMAX,LOD,LEV,NT,LX, &
-      AEV,AOD,EMACH)
-
-        IF (NEXIT.eq.0) THEN
-          CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB), &
-      IFORM,NEXIT,0.,0.,AK2,AK3,ALM(1:LMMAX))
-        ELSE
-          CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB), &
-      IFORM,NEXIT,PSQ(1,NEXIT),PSQ(2,NEXIT), &
-      AK2M(NEXIT),AK3M(NEXIT),ALM(1:LMMAX))
-        END IF
-
-      ELSE
-
-        LMN  = NSUB(LTYPE(ISTACK)) * LMMAX
-
-        DO ISUB = 1,NSUB(LTYPE(ISTACK))
-
-          DO IL=1,LMAX1
-            CAF(IL) = TMAT(STYPE(LTYPE(ISTACK),ISUB),IL)
+          DO ILOD = 1,MLOD
+            DO JLOD = 1,MLOD
+              XODST(ILOD,JLOD) = &
+        XODSTO(ILOD,JLOD,LBRAV(LTYPE(ISTACK)))
+            ENDDO
           ENDDO
 
-          CALL sublayer_amplitudes( &
-      TENSOV(:,:,:,LCOMP(LTYPE(ISTACK))),ALM, &
-      APLUS,AMINUS,NT,ISUB,LMN,LMMAX,CAF,LMAX,LXM,EPT)
+          CALL bravais_layer_amplitudes(ALM,A0LM,APLUS,AMINUS,CYLM, &
+        XODST,XEVST,IPLO,IPLE,LMAX,LMMAX,LOD,LEV,NT,LX, &
+        AEV,AOD,EMACH)
 
           IF (NEXIT.eq.0) THEN
             CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB), &
-      IFORM,NEXIT,0.,0.,AK2,AK3,ALM(1:LMMAX))
+        IFORM,NEXIT,0.,0.,AK2,AK3,ALM(1:LMMAX))
           ELSE
             CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB), &
-      IFORM,NEXIT,PSQ(1,NEXIT),PSQ(2,NEXIT), &
-      AK2M(NEXIT),AK3M(NEXIT),ALM(1:LMMAX))
+        IFORM,NEXIT,PSQ(1,NEXIT),PSQ(2,NEXIT), &
+        AK2M(NEXIT),AK3M(NEXIT),ALM(1:LMMAX))
           END IF
 
-        ENDDO
+        ELSE
+
+          LMN  = NSUB(LTYPE(ISTACK)) * LMMAX
+
+          DO ISUB = 1,NSUB(LTYPE(ISTACK))
+
+            DO IL=1,LMAX1
+              CAF(IL) = TMAT(STYPE(LTYPE(ISTACK),ISUB),IL)
+            ENDDO
+
+            CALL sublayer_amplitudes( &
+        TENSOV(:,:,:,LCOMP(LTYPE(ISTACK))),ALM, &
+        APLUS,AMINUS,NT,ISUB,LMN,LMMAX,CAF,LMAX,LXM,EPT)
+
+            IF (NEXIT.eq.0) THEN
+              CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB), &
+        IFORM,NEXIT,0.,0.,AK2,AK3,ALM(1:LMMAX))
+            ELSE
+              CALL write_tensor_amplitudes(OUTNO(ISTACK,ISUB), &
+        IFORM,NEXIT,PSQ(1,NEXIT),PSQ(2,NEXIT), &
+        AK2M(NEXIT),AK3M(NEXIT),ALM(1:LMMAX))
+            END IF
+
+          ENDDO
+
+        END IF
 
       END IF
 
-    END IF
-
-  ENDDO
+    ENDDO
 
 !*************************************************************
 !  end NEXIT LOOP
 !*************************************************************
 
-300   CONTINUE
-
-  ENDDO
+    ENDDO
 
 !*************************************************************
 !  delimit output files after each energy
 !*************************************************************
 
-  DO ISTACK = 1,NSTACK,1
-    IF (TENS(ISTACK).eq.1) THEN
-      DO ISUB = 1,NSUB(LTYPE(ISTACK)),1
-        CALL write_tensor_delimiter(OUTNO(ISTACK,ISUB),IFORM)
-      ENDDO
-    END IF
-  ENDDO
+    DO ISTACK = 1,NSTACK,1
+      IF (TENS(ISTACK).eq.1) THEN
+        DO ISUB = 1,NSUB(LTYPE(ISTACK)),1
+          CALL write_tensor_delimiter(OUTNO(ISTACK,ISUB),IFORM)
+        ENDDO
+      END IF
+    ENDDO
 
 !*************************************************************
 !  end energy loop - next energy, or terminate, if E.gt.EF
 !*************************************************************
 
-  EEV = EEV+DE
+    EEV = EEV+DE
 
-  IF (EEV.le.EF) THEN
-    GO TO 100
-  ELSE
+    IF (EEV.le.EF) CYCLE
     write(6,*) "Program ends with energy ", EEV-DE," eV."
-  END IF
+    EXIT
+
+  END DO  ! energies
 
 !*************************************************************
 !  that's all, folks!
