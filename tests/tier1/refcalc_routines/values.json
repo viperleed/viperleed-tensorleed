@@ -66331,6 +66331,79 @@
    }
   },
   {
+   "id": "beamin_first_within_tolerance",
+   "covers": "the current beam among beams 2e-5 off in one component, then 5e-6 off and exact: the first within 1e-5",
+   "stdin": [
+    "BEAMIN",
+    "4",
+    "3f000000",
+    "be800000",
+    "befffd61",
+    "3e800000",
+    "bf000000",
+    "3e80029f",
+    "beffff58",
+    "3e7ffeb0",
+    "bf000000",
+    "3e800000"
+   ],
+   "expected": {
+    "BEAMIN": {
+     "kind": "i4",
+     "n": 1,
+     "sha256": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+     "head": [
+      "3"
+     ]
+    }
+   }
+  },
+  {
+   "id": "beamin_last",
+   "covers": "only the last beam within 1e-5 in both components",
+   "stdin": [
+    "BEAMIN",
+    "4",
+    "3f000000",
+    "be800000",
+    "3f000000",
+    "3e800000",
+    "bf000000",
+    "3fa00000",
+    "bf000150",
+    "3e800000",
+    "bf000000",
+    "3e7ffeb0"
+   ],
+   "expected": {
+    "BEAMIN": {
+     "kind": "i4",
+     "n": 1,
+     "sha256": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+     "head": [
+      "4"
+     ]
+    }
+   }
+  },
+  {
+   "id": "beamin_absent",
+   "covers": "no beam within 1e-5 in both components: the program stops",
+   "stdin": [
+    "BEAMIN",
+    "3",
+    "3f000000",
+    "be800000",
+    "befffd61",
+    "3e800000",
+    "bf000000",
+    "3e7ffac2",
+    "3f000000",
+    "3fa00000"
+   ],
+   "expected": {}
+  },
+  {
    "id": "outxist_beam_search",
    "covers": "OUTXIST, output beams found once or twice in the beam set, not in it, and within or outside 1e-6 of a beam",
    "stdin": [

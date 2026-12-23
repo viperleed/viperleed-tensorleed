@@ -72,6 +72,7 @@
 !!   RINT:    name, n mpu, e, vv, theta, fi, pq(2, n), wv(n), npuc(mpu).
 !!   LOADL:   name, mnltype mknt nstack istack, ltype(nstack), then
 !!            repsto, trapsto, remsto, tramsto(mnltype, mknt, mknt).
+!!   BEAMIN:  name, nt, psq1, psq2, pq(2, nt).
 !!   OUTXIST: name, nt nt0 nspq l1, e, pqf(2, nt), spqf(2, nspq), npu(nt0),
 !!            xi(nt), caf(l1).
 !! generate/refcalc_routines_legacy_driver.f is the same driver for the
@@ -82,7 +83,7 @@ program refcalc_routines_driver
                                   matrix_coefficients
   use atomic_scattering, only: legendre_product_integrals, atomic_tmatrix, &
                                accumulate_atomic_tmatrix
-  use beam_selection, only: select_beams, prepare_exit_beam
+  use beam_selection, only: select_beams, prepare_exit_beam, exit_beam_index
   use bravais_layer, only: sublattice_equivalences, lattice_sums, &
                            spherical_harmonics, bravais_layer_matrices, &
                            beams_ylm
@@ -149,6 +150,8 @@ program refcalc_routines_driver
     call sublayer_amplitudes_case()
   case ('DECIDE')
     call exit_beam_case()
+  case ('BEAMIN')
+    call exit_beam_index_case()
   case ('RINT')
     call intensity_case()
   case ('OUTXIST')
@@ -1092,6 +1095,21 @@ contains
     call write_complex('RAPM', reshape(out(:, :, 3), [mknt**2]))
     call write_complex('TAMM', reshape(out(:, :, 4), [mknt**2]))
   end subroutine load_layer_case
+
+  !> The index of the exit beam in the beam set.
+  subroutine exit_beam_index_case()
+    integer :: nt, beamin
+    real(sp) :: psq1, psq2
+    real(sp), allocatable :: pq(:, :)
+
+    read(5, *) nt
+    psq1 = read_real()
+    psq2 = read_real()
+    allocate(pq(2, nt))
+    call read_array(pq)
+    beamin = exit_beam_index(nt, pq, psq1, psq2)
+    call write_int('BEAMIN', [beamin])
+  end subroutine exit_beam_index_case
 
   !> The output-beam amplitudes XIST of OUTXIST.
   subroutine output_amplitudes_case()

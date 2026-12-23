@@ -7,7 +7,8 @@ and writes the inputs (stdin of the driver) and the summaries of the
 results to tier1/refcalc_routines/values.json, which
 tier1/test_refcalc_routines.py compares with tier1/refcalc_routines/driver.f90
 built against the tree under test. Covered: the copies of the layer
-matrices of the stacking; CAAA, CELMG, LXGENT and CPPP
+matrices of the stacking; the search for the
+current beam in the beam set; CAAA, CELMG, LXGENT and CPPP
 (arrays CAA, CLM, FAC, LX, LXI, LT, LXM, PPP) for every LMAX from 2 to 18,
 and SLIND (V, VL, JJS) for the lattices in LATTICES, one of them with an
 IDEG inconsistent with the lattices, so that the no-match result
@@ -1038,6 +1039,26 @@ def _load_layer_cases():
                 _complex_lines(_random_complex(rng, (n_types, mknt, mknt)).ravel(order="F"))]])]
 
 
+def _exit_beam_index_cases():
+    """The cases of the search for the current beam in the beam set."""
+    psq = (0.5, -0.25)
+
+    def stdin(*offsets):
+        beams = [(-psq[0] + dx, -psq[1] + dy) for dx, dy in offsets]
+        return ["BEAMIN", str(len(beams)), *[_hex(_F32(x)) for x in psq],
+                *[_hex(_F32(x)) for beam in beams for x in beam]]
+
+    return [
+        ("beamin_first_within_tolerance", "the current beam among beams 2e-5 off in one "
+         "component, then 5e-6 off and exact: the first within 1e-5",
+         stdin((2e-5, 0), (0, 2e-5), (5e-6, -5e-6), (0, 0))),
+        ("beamin_last", "only the last beam within 1e-5 in both components",
+         stdin((1, 0), (0, 1), (-2e-5, 0), (0, -5e-6))),
+        ("beamin_absent", "no beam within 1e-5 in both components: the program stops",
+         stdin((2e-5, 0), (0, -2e-5), (1, 1))),
+        ]
+
+
 def _outxist_cases():
     """The case of the beam search of OUTXIST: output beams found once, found
     twice (the last one counts), not in the beam set (zero), and within and
@@ -1060,7 +1081,8 @@ def _amplitude_cases():
     """The cases of the routines of the layer copies, the top layer, the tensor amplitudes,
     DECIDE, the intensities and the output beams."""
     return [*_load_layer_cases(), *_top_cases(), *_final1_cases(), *_finalov_cases(), *_decide_cases(),
-            *_rint_cases(), *_outxist_cases()]
+            *_rint_cases(),
+            *_exit_beam_index_cases(), *_outxist_cases()]
 
 
 def build_legacy_driver(tl, workdir, flags):

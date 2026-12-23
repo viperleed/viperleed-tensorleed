@@ -56,7 +56,8 @@
   USE atomic_scattering, ONLY: legendre_product_integrals, &
       atomic_tmatrix, &
       accumulate_atomic_tmatrix
-  USE beam_selection, ONLY: select_beams, prepare_exit_beam
+  USE beam_selection, ONLY: select_beams, prepare_exit_beam, &
+      exit_beam_index
   USE bravais_layer, ONLY: sublattice_equivalences, lattice_sums, &
       bravais_layer_matrices, beams_ylm
   USE composite_layer, ONLY: copy_subplane_positions, &
@@ -1322,21 +1323,9 @@
 !     2021-08-25 Michele Riva: move the check that was before
 !     done in ADREF2T for each of the beams to be written out. This
 !     makes sure that the current beam is one of those available in
-!     the current beam set (PQ, selected via BEAMS).
-!     BEAMIN is merely a control integer (== 0 if the current beam is
-!     not found in the selected beam set).
-
-    BEAMIN = 0
-    DO I = 1, NT
-      IF ((ABS(PSQ1 + PQ(1,I)) .LT. 1.E-05) .AND. &
-        (ABS(PSQ2 + PQ(2,I)) .LT. 1.E-05)) THEN
-        BEAMIN = I
-        EXIT
-      ENDIF
-    ENDDO
-    IF (BEAMIN.EQ.0) THEN
-      STOP 'BEAM NOT IN OUTPUT BEAMSET'
-    ENDIF
+!     the current beam set (PQ, selected via BEAMS); the program stops
+!     otherwise.
+    BEAMIN = exit_beam_index(NT, PQ, PSQ1, PSQ2)
 
 !     2021-08-26 Michele Riva: Modify the call to ADREF2T (also reimplemented).
 !     Amplitudes need to be recalculated (1) for the (0, 0) beam,

@@ -86,7 +86,8 @@ Stage 7 puts the top layer and everything after it into three modules.
 (part of `OUTXIST`), and the tensor amplitudes
 `bravais_layer_amplitudes` (`FINAL1`, with `ZGE` and `ZTU` as private
 helpers) and `sublayer_amplitudes` (`FINALOV`). `beam_selection` gains
-`prepare_exit_beam` (`DECIDE`), and `leed_output` the writers of
+`prepare_exit_beam` (`DECIDE`) and `exit_beam_index` (the search of the
+current beam in the beam set), and `leed_output` the writers of
 `fd.out`, `amp.out` and the tensor files. The routine tests cover the
 computing routines, and `lib/lib.tleed.f` holds no routine that `ref-calc`
 calls.

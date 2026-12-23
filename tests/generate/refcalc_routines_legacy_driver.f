@@ -8,8 +8,8 @@ C  (SUBRAS_BLAS with TLRTA_BLAS; DBLGAS_MOD; DBGT_MOD), the top layer
 C  (GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT, ADREF2T,
 C  MULTAMP_OPT), the tensor amplitudes (FINAL1 with ZGE and ZTU;
 C  FINALOV), DECIDE, the intensities of RINT_SIMPLE, the beam search
-C  of OUTXIST, and the copies of the layer matrices of ref-calc.f, on
-C  the inputs read from stdin and prints their results.
+C  of OUTXIST, and the copies of the layer matrices and the search for
+C  the current beam of ref-calc.f, on the inputs read from stdin and prints their results.
 C  Same protocol as tier1/refcalc_routines/driver.f90 (see there).
       MODULE LEGHLP
       IMPLICIT NONE
@@ -113,6 +113,8 @@ C  FMAT with the cutoff distance of ref-calc.f
         CALL FODRV
       ELSE IF (NAME.EQ.'DECIDE') THEN
         CALL DCDRV
+      ELSE IF (NAME.EQ.'BEAMIN') THEN
+        CALL BIDRV
       ELSE IF (NAME.EQ.'RINT') THEN
         CALL RIDRV
       ELSE IF (NAME.EQ.'OUTXIST') THEN
@@ -1283,6 +1285,35 @@ C  them
       CALL WRC('TAPP', TAPP, MKNT*MKNT)
       CALL WRC('RAPM', RAPM, MKNT*MKNT)
       CALL WRC('TAMM', TAMM, MKNT*MKNT)
+      END
+
+      SUBROUTINE BIDRV
+C  The search for the current beam in the beam set as ref-calc.f makes it
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER NT, I, BEAMIN
+      REAL PSQ1, PSQ2
+      REAL, ALLOCATABLE :: PQ(:,:)
+
+      READ(5,*) NT
+      PSQ1 = RDR1()
+      PSQ2 = RDR1()
+      ALLOCATE(PQ(2,NT))
+      CALL RDR(PQ, 2*NT)
+
+      BEAMIN = 0
+      DO I = 1, NT
+        IF ((ABS(PSQ1 + PQ(1,I)) .LT. 1.E-05) .AND.
+     &      (ABS(PSQ2 + PQ(2,I)) .LT. 1.E-05)) THEN
+          BEAMIN = I
+          EXIT
+        ENDIF
+      ENDDO
+      IF (BEAMIN.EQ.0) THEN
+        STOP 'BEAM NOT IN OUTPUT BEAMSET'
+      ENDIF
+
+      CALL WRI('BEAMIN', (/BEAMIN/), 1)
       END
 
       SUBROUTINE OXDRV

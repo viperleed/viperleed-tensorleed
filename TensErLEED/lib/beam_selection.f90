@@ -17,7 +17,7 @@ module beam_selection
 
   private
 
-  public :: select_beams, prepare_exit_beam
+  public :: select_beams, prepare_exit_beam, exit_beam_index
 
 contains
 
@@ -203,4 +203,27 @@ contains
       call write_exit_beam_evanescent(log_unit, nexit)
     end if
   end subroutine prepare_exit_beam
+
+  !> Index in the beam set in use of the exit beam: the first beam whose
+  !! momentum pq cancels (psq1, psq2) to within 1e-5 in both components.
+  !! Stops the program if there is none.
+  integer function exit_beam_index(n, pq, psq1, psq2)
+    !> Number of beams in use.
+    integer, intent(in) :: n
+    !> The beams in atomic units.
+    real(sp), intent(in) :: pq(2, n)
+    !> Lateral momentum of the current beam relative to the incident one.
+    real(sp), intent(in) :: psq1, psq2
+
+    integer :: i
+
+    do i = 1, n
+      if ((abs(psq1 + pq(1, i)) < 1.0e-5_sp) .and. &
+          (abs(psq2 + pq(2, i)) < 1.0e-5_sp)) then
+        exit_beam_index = i
+        return
+      end if
+    end do
+    stop 'BEAM NOT IN OUTPUT BEAMSET'
+  end function exit_beam_index
 end module beam_selection
