@@ -221,7 +221,7 @@ contains
   !> The plane waves incident on a layer of the stack from above and from
   !! below, for the tensors of that layer. Only layers from the second one
   !! on that have tensor output are processed; all arguments are left as
-  !! they are otherwise. As in ref-calc.f, adown is therefore not advanced
+  !! they are otherwise. As in the legacy ref-calc.f, adown is therefore not advanced
   !! through a layer without tensor output.
   subroutine propagate_to_layer(istack, tens, n, mknt, efscam, efscap, &
                                 aplus, aminus, adown)

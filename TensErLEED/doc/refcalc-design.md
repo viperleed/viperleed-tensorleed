@@ -1,10 +1,11 @@
 # ref-calc: design of the free-form port
 
-The reference-calculation program `ref-calc` (executable `refcalc`) is the
-main program `LEED` in `src/ref-calc.f` plus the routine library
-`lib/lib.tleed.f`, both fixed-form, with array sizes from the `PARAM`
-include file. This document fixes where each legacy routine and each COMMON
-block goes in the free-form port, the storage-association tricks of the
+The reference-calculation program `ref-calc` (executable `refcalc`) was, as
+legacy code, the main program `LEED` in `src/ref-calc.f` plus the routine
+library `lib/lib.tleed.f`, both fixed-form, with array sizes from the `PARAM`
+include file. It is now the free-form driver `src/refcalc.f90` plus modules
+in `lib/`; the array sizes still come from `PARAM`. This document fixes where
+each legacy routine and each COMMON block goes in the free-form port, the storage-association tricks of the
 legacy code that the port must keep or undo on purpose, and the conventions
 of the new files.
 
@@ -30,19 +31,21 @@ below and switches the driver's calls over to them.
 | 5 | Composite layers (Beeby inversion) |
 | 6 | Bulk (layer doubling) and layer stacking |
 | 7 | Top layer, intensities, tensors, output files |
-| 8 | Remove the remaining COMMON blocks and `PARAM`; arrays sized from the input, per energy where it saves memory (number of beams in use, LMAX); driver in free form |
+| 8a | Driver in free form; remaining COMMON blocks and dead code removed; `lib/lib.tleed.f` out of the `ref-calc` build and trimmed to `delta`'s routines; arrays still sized by `PARAM`, outputs byte-identical |
+| 8b | Sizes derived from the input, `PARAM` removed, one Makefile build for every `LMAX`; checks on the input replace the cross-checks against `PARAM` |
+| 8c | Beam arrays allocated per energy, for the number of beams in use instead of the maximum |
 | 9 | viperleed: for TensErLEED >= 3.0.0, no `PARAM` and no run-time compilation of `ref-calc`; writes the input-only sizes of section 5 into the input |
 
-Stages 1 to 7 are done: `READIN` and `READGEO` live in `leed_input` as
+Stages 1 to 7 and 8a are done; 8b and 8c are pending. `READIN` and `READGEO` live in `leed_input` as
 `read_input` and `read_geometry`, their stdout echo in `leed_output`, and
-the driver copies what they return into its COMMON blocks and
-`PARAM`-sized arrays, which stage 8 removes. The
+the driver copies what they return into its
+`PARAM`-sized arrays, which stage 8b removes. The
 energy-independent setup runs in `angular_coefficients` (`CAA`, `CLM`, the
 `(L,M)` permutations), `atomic_scattering` (`PPP`) and `bravais_layer`
 (`V`, `VL`, `JJS`, from the `lattice` type); the driver keeps its
 `PARAM`-sized arrays for the legacy consumers and passes them to the
 ported routines. The constants of `src/GLOBAL` and `pi` live in
-`constants`; the fixed-form sources still include `GLOBAL`.
+`constants`; only `delta`'s fixed-form sources still include `GLOBAL`.
 
 Stage 4 adds the atomic t-matrices to `atomic_scattering`
 (`atomic_tmatrix`, with `thermal_phase_shifts` and `spherical_bessel` as
@@ -115,8 +118,8 @@ Makefile in dependency order (modules first).
 | `lib/composite_layer.f90` | `composite_layer` | Beeby inversion for composite layers, interlayer propagators, tensor storage | 5, done |
 | `lib/layer_stacking.f90` | `layer_stacking` | layer doubling for the bulk, stacking of the layers above it | 6, done |
 | `lib/surface_amplitudes.f90` | `surface_amplitudes` | top layer, outgoing amplitudes, intensities, tensor amplitudes | 7, done |
-| `src/ref-calc.f` | program `LEED` | driver, fixed form; gains `use` statements as stages land | every stage |
-| `src/refcalc.f90` | program `refcalc` | free-form driver replacing `src/ref-calc.f` | 8 |
+| `src/param_sizes.f` | `param_sizes` | the `PARAM` sizes as a module for the driver; fixed form, because `PARAM` is fixed-form source | 8a, removed in 8b |
+| `src/refcalc.f90` | program `refcalc` | free-form driver; replaced the legacy `src/ref-calc.f` | 8a, done |
 
 `lib/lib.tleed.f` stays the library the program `delta` links (section 3).
 
@@ -134,7 +137,7 @@ Column "I/O" marks routines that read or write files; their I/O moves to
 
 | Legacy routine | File | Target module | Stage | Notes |
 |---|---|---|---|---|
-| `LEED` (program) | `ref-calc.f` | driver | every stage; free form in 8 | holds all COMMON blocks; opens `fd.out` (unit 7), `amp.out` (unit 8) |
+| `LEED` (program) | `ref-calc.f` | `refcalc.f90` | every stage; free form 8a, done | held all COMMON blocks (section 4); opens `fd.out` (unit 7), `amp.out` (unit 8) |
 | `READIN` | `lib.tleed.f` | `leed_input` | 2 | I/O: stdin, echo to stdout; `SLIND` is called after the reader |
 | `READGEO` | `lib.tleed.f` | `leed_input` | 2 | I/O: stdin, echo to stdout |
 | `SLIND` | `lib.tleed.f` | `bravais_layer` | 3, done | `sublattice_equivalences`; takes the `lattice` type instead of `/SL/`; when a rotation through `360/IDEG` degrees maps a sublattice onto none (`NL > 1`, `IDEG` inconsistent with the lattices), it stops with an error (section 6) naming `IDEG`, the sublattice and the rotation; the legacy code set `JJS` to `NL + 1` there, which `FMAT` uses as an index past `FLMS` |
@@ -196,10 +199,10 @@ Column "I/O" marks routines that read or write files; their I/O moves to
 No COMMON block survives the port: a ported routine receives what it took
 from COMMON as arguments or derived-type components. As long as a legacy
 caller remains, it passes its COMMON members as actual arguments; a block
-disappears with its last legacy user, and stage 8 removes the driver's
-declarations. No COMMON block is initialised by `DATA`, and none is
+disappears with its last legacy user; the driver's declarations went with
+stage 8a. No COMMON block is initialised by `DATA`, and none is
 overlaid by `EQUIVALENCE`. The declarations listed below are those of the
-legacy code; of these program units only `LEED` is left.
+legacy code.
 
 ### 4.1 COMMON blocks
 
@@ -286,7 +289,7 @@ Hazards of each block:
   driver copies these matrices to and from the per-layer stores
   `REPSTO(MNLTYPE,MKNT,MKNT)` etc. over the full `MKNT` range, which moves
   the packed data intact. The port either keeps one consistent view (arrays
-  allocated `NT` by `NT` per energy, the per-energy sizing of stage 8) or
+  allocated `NT` by `NT` per energy, the per-energy sizing of stage 8c) or
   keeps packed buffers; mixing the two views breaks results only for
   energies with `NT < MKNT`. The same holds for the arrays `LEED` sizes
   with `PARAM` maxima and passes to `RTINV_SIMPLE`, which declares them with
@@ -303,7 +306,7 @@ Hazards of each block:
   move for `NLAY < MNSUB`, and the vectors `LPS`, `LPSS`, `NORD`
   (`MNSUB`), `TEST`, `NUGH`, `NGEQ` (`MNSUB2`) and `IPL` (`MLMNI` as
   `LMN`), which keep their element order. The port keeps these
-  as packed leading parts of the larger arrays (sized by stage 8 from the
+  as packed leading parts of the larger arrays (sized by stage 8b from the
   derived values, they are packed exactly).
 - **Element-as-array passing.**
   - `TENSOV(2,MLMN,MKNT,MNCOMP)`: `LEED` passes `TENSOV(1,1,1,LCOMP(...))`
@@ -348,12 +351,12 @@ least the count in the input) or explicit (reaches `ref-calc` only through
 `PARAM`). The tier-1 tests check that each strict value equals and each
 bound value covers what the input implies, and that a minimal `PARAM`
 derived from the input gives identical outputs. The port sizes every array
-from these derived values (stage 8), never from a maximum; `NCA(LMAX)` and
-`NLMS(LMAX)` (the `DATA` tables in `LEED`) give the sizes of `CAA` and
+from these derived values (stage 8b), never from a maximum; `NCA(LMAX)` and
+`NLMS(LMAX)` (the `DATA` tables in the driver) give the sizes of `CAA` and
 `CLM`.
 
 The four explicit values cannot be derived from the input and change
-results or parsing. `LEED` copies them from `PARAM` at start-up
+results or parsing. The driver copies them from `PARAM` at start-up
 (`IDEG = MIDEG`, `NL1 = MNL1`, `NL2 = MNL2`, `NPUN = MNPUN`,
 `NT0 = MNT0`, `NPSI = MNPSI`):
 
@@ -405,7 +408,7 @@ change.
 - **Standard and headers.** New files are free-form Fortran 2018 and
   compile with `-std=f2018` (`STD_FFLAGS` in the Makefile;
   `tests/unit/test_makefile.py` checks every free-form file the Makefile lists); the
-  fixed-form `src/ref-calc.f` is exempt, as are `delta`'s sources,
+  fixed-form `src/param_sizes.f` is exempt, as are `delta`'s sources,
   `lib/lib.tleed.f` among them. Each file starts with a Doxygen
   `\file`/`\brief` header as in `lib/kinds.f90`; history and attribution comments of the ported legacy routines move with
   them. Headers do not claim a language version ("Fortran 90 version").
@@ -438,7 +441,8 @@ change.
   from the first matches of `lib/lib.tleed*` and `src/ref-calc*`, and
   `delta` from `lib/lib.tleed*`, `lib/lib.delta*` and `src/delta*`; it builds
   `rfactor` from `lib/rfacsb*` and `src/rfactor*`. New files therefore never
-  start with `lib.tleed`, `ref-calc`, `delta`, `rfacsb` or `rfactor`.
+  start with `lib.tleed`, `ref-calc`, `delta`, `rfacsb` or `rfactor`. Without
+  a `src/ref-calc*` file, such a viperleed cannot build this `ref-calc`.
 
 ## 7. Open points
 
@@ -466,8 +470,9 @@ Choices made here:
    `spherical_harmonics`; the legacy `SPHRM_MOD` and `BEAMS_YLM` are gone.
 5. `leed_output` created in stage 2 for the input echo on stdout of
    `READIN`/`READGEO`; the output files in stage 7.
-6. The driver stays fixed-form `src/ref-calc.f` until stage 8, which
-   replaces it with `src/refcalc.f90`.
+6. The driver stayed fixed-form `src/ref-calc.f` until stage 8a, which
+   replaced it with `src/refcalc.f90`; `PARAM` reaches it through
+   `src/param_sizes.f` until stage 8b.
 7. The input-only values of section 5 change the input format (records
    and places in section 5). Tier-1 inputs stay frozen: the test suite
    gives a tree with the ported reader a converted copy of each input

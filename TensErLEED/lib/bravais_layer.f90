@@ -694,7 +694,7 @@ contains
   end subroutine bravais_layer_matrices
 
   !> Copies the X-matrices of a Bravais layer, the blocks with even and with
-  !! odd l + m of bravais_layer_matrices, as ref-calc.f does to store them
+  !! odd l + m of bravais_layer_matrices, as ref-calc does to store them
   !! per layer type for the tensors and to take them out again.
   subroutine copy_x_matrices(lev, lod, xevst, xodst, xevst_copy, xodst_copy)
     !> Number of (l, m) with even and with odd l + m.
