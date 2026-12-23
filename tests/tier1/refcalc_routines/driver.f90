@@ -70,6 +70,8 @@
 !!   DECIDE:  name, nt0, ksq, ak2, ak3, rbr1(2), rbr2(2), ak2m, ak3m; one
 !!            call per NEXIT = 0..nt0; the results after every call.
 !!   RINT:    name, n mpu, e, vv, theta, fi, pq(2, n), wv(n), npuc(mpu).
+!!   LOADL:   name, mnltype mknt nstack istack, ltype(nstack), then
+!!            repsto, trapsto, remsto, tramsto(mnltype, mknt, mknt).
 !!   OUTXIST: name, nt nt0 nspq l1, e, pqf(2, nt), spqf(2, nspq), npu(nt0),
 !!            xi(nt), caf(l1).
 !! generate/refcalc_routines_legacy_driver.f is the same driver for the
@@ -88,8 +90,8 @@ program refcalc_routines_driver
                              subplane_scattering, copy_subplane_positions, &
                              composite_layer_matrices
   use kinds, only: sp, dp
-  use layer_stacking, only: layer_doubling, combine_bulk_layers, &
-                            stack_layer
+  use layer_stacking, only: load_layer_matrices, layer_doubling, &
+                            combine_bulk_layers, stack_layer
   use leed_types, only: lattice, energy_point, control
   use surface_amplitudes, only: top_layer_propagators, &
                                 top_layer_multiple_scattering, &
@@ -133,6 +135,8 @@ program refcalc_routines_driver
     call bravais_layer_case()
   case ('GHMAT', 'TAUMAT', 'RTINV')
     call composite_layer_case(trim(name))
+  case ('LOADL')
+    call load_layer_case()
   case ('SUBRAS', 'DBLGAS', 'DBGT')
     call layer_stacking_case(trim(name))
   case ('TOPPROP', 'TOPLAY')
@@ -1062,6 +1066,32 @@ contains
     call write_real('ATP', atp)
     call write_complex('XIST', xist)
   end subroutine intensity_case
+
+  !> The matrices of the layer type of the stacked layer istack, as the
+  !! stacking of ref-calc.f takes them from its storage.
+  subroutine load_layer_case()
+    integer :: n_types, mknt, nstack, istack, k
+    integer, allocatable :: ltype(:)
+    complex(sp), allocatable :: stores(:, :, :, :), buffer(:), out(:, :, :)
+
+    read(5, *) n_types, mknt, nstack, istack
+    allocate(ltype(nstack), stores(n_types, mknt, mknt, 4), &
+             buffer(n_types * mknt**2), out(mknt, mknt, 4))
+    read(5, *) ltype
+    do k = 1, 4
+      call read_complexes(buffer)
+      stores(:, :, :, k) = reshape(buffer, [n_types, mknt, mknt])
+    end do
+    out = untouched
+    call load_layer_matrices(ltype(istack), n_types, mknt, stores(:, :, :, 1), &
+                             stores(:, :, :, 2), stores(:, :, :, 3), &
+                             stores(:, :, :, 4), out(:, :, 1), out(:, :, 2), &
+                             out(:, :, 3), out(:, :, 4))
+    call write_complex('RAMP', reshape(out(:, :, 1), [mknt**2]))
+    call write_complex('TAPP', reshape(out(:, :, 2), [mknt**2]))
+    call write_complex('RAPM', reshape(out(:, :, 3), [mknt**2]))
+    call write_complex('TAMM', reshape(out(:, :, 4), [mknt**2]))
+  end subroutine load_layer_case
 
   !> The output-beam amplitudes XIST of OUTXIST.
   subroutine output_amplitudes_case()

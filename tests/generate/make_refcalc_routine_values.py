@@ -6,7 +6,8 @@ set defined in CASES below, checks that both builds give the same bits,
 and writes the inputs (stdin of the driver) and the summaries of the
 results to tier1/refcalc_routines/values.json, which
 tier1/test_refcalc_routines.py compares with tier1/refcalc_routines/driver.f90
-built against the tree under test. Covered: CAAA, CELMG, LXGENT and CPPP
+built against the tree under test. Covered: the copies of the layer
+matrices of the stacking; CAAA, CELMG, LXGENT and CPPP
 (arrays CAA, CLM, FAC, LX, LXI, LT, LXM, PPP) for every LMAX from 2 to 18,
 and SLIND (V, VL, JJS) for the lattices in LATTICES, one of them with an
 IDEG inconsistent with the lattices, so that the no-match result
@@ -1024,6 +1025,19 @@ def _rint_cases():
     return cases
 
 
+def _load_layer_cases():
+    """The case of the copies of the layer matrices: three layer types with
+    different random matrices, of which the stacked layer 2 is the third."""
+    rng = np.random.default_rng(600)
+    n_types, mknt = 3, 4
+    ltype, istack = [2, 3, 1], 2
+    return [("load_layer_stacked", "the layer matrices of a stacked layer, taken from those "
+             "of three layer types",
+             ["LOADL", f"{n_types} {mknt} {len(ltype)} {istack}", " ".join(map(str, ltype)),
+              *[line for _ in range(4) for line in
+                _complex_lines(_random_complex(rng, (n_types, mknt, mknt)).ravel(order="F"))]])]
+
+
 def _outxist_cases():
     """The case of the beam search of OUTXIST: output beams found once, found
     twice (the last one counts), not in the beam set (zero), and within and
@@ -1043,9 +1057,9 @@ def _outxist_cases():
 
 
 def _amplitude_cases():
-    """The cases of the routines of the top layer, the tensor amplitudes,
+    """The cases of the routines of the layer copies, the top layer, the tensor amplitudes,
     DECIDE, the intensities and the output beams."""
-    return [*_top_cases(), *_final1_cases(), *_finalov_cases(), *_decide_cases(),
+    return [*_load_layer_cases(), *_top_cases(), *_final1_cases(), *_finalov_cases(), *_decide_cases(),
             *_rint_cases(), *_outxist_cases()]
 
 

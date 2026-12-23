@@ -7,8 +7,9 @@ C  GHMAT; TAUMAT; RTINV_SIMPLE), and the stacking of layers
 C  (SUBRAS_BLAS with TLRTA_BLAS; DBLGAS_MOD; DBGT_MOD), the top layer
 C  (GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT, ADREF2T,
 C  MULTAMP_OPT), the tensor amplitudes (FINAL1 with ZGE and ZTU;
-C  FINALOV), DECIDE, the intensities of RINT_SIMPLE and the beam search
-C  of OUTXIST, on the inputs read from stdin and prints their results.
+C  FINALOV), DECIDE, the intensities of RINT_SIMPLE, the beam search
+C  of OUTXIST, and the copies of the layer matrices of ref-calc.f, on
+C  the inputs read from stdin and prints their results.
 C  Same protocol as tier1/refcalc_routines/driver.f90 (see there).
       MODULE LEGHLP
       IMPLICIT NONE
@@ -97,6 +98,8 @@ C  FMAT with the cutoff distance of ref-calc.f
       ELSE IF (NAME.EQ.'GHMAT' .OR. NAME.EQ.'TAUMAT' .OR.
      +         NAME.EQ.'RTINV') THEN
         CALL CPDRV(NAME)
+      ELSE IF (NAME.EQ.'LOADL') THEN
+        CALL LLDRV
       ELSE IF (NAME.EQ.'SUBRAS' .OR. NAME.EQ.'DBLGAS' .OR.
      +         NAME.EQ.'DBGT') THEN
         CALL STDRV(NAME)
@@ -1242,6 +1245,44 @@ C  scratch files
       CALL WRR('AT', AT, N)
       CALL WRR('ATP', ATP, MPU)
       CALL WRC('XIST', XIST, MPU)
+      END
+
+      SUBROUTINE LLDRV
+C  The copies of the layer matrices of the stacking as ref-calc.f makes
+C  them
+      IMPLICIT NONE
+      INTEGER MNLTYPE, MKNT, NSTACK, ISTACK, IBEAM, JBEAM
+      INTEGER, ALLOCATABLE :: LTYPE(:)
+      COMPLEX, ALLOCATABLE :: REPSTO(:,:,:), TRAPSTO(:,:,:)
+      COMPLEX, ALLOCATABLE :: REMSTO(:,:,:), TRAMSTO(:,:,:)
+      COMPLEX, ALLOCATABLE :: RAMP(:,:), TAPP(:,:), RAPM(:,:), TAMM(:,:)
+
+      READ(5,*) MNLTYPE, MKNT, NSTACK, ISTACK
+      ALLOCATE(LTYPE(NSTACK), REPSTO(MNLTYPE,MKNT,MKNT),
+     +         TRAPSTO(MNLTYPE,MKNT,MKNT), REMSTO(MNLTYPE,MKNT,MKNT),
+     +         TRAMSTO(MNLTYPE,MKNT,MKNT), RAMP(MKNT,MKNT),
+     +         TAPP(MKNT,MKNT), RAPM(MKNT,MKNT), TAMM(MKNT,MKNT))
+      READ(5,*) LTYPE
+      CALL RDC(REPSTO, MNLTYPE*MKNT*MKNT)
+      CALL RDC(TRAPSTO, MNLTYPE*MKNT*MKNT)
+      CALL RDC(REMSTO, MNLTYPE*MKNT*MKNT)
+      CALL RDC(TRAMSTO, MNLTYPE*MKNT*MKNT)
+
+      DO JBEAM = 1,MKNT
+        DO IBEAM = 1,MKNT
+
+          RAMP(IBEAM,JBEAM) = REPSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+          TAPP(IBEAM,JBEAM) = TRAPSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+          RAPM(IBEAM,JBEAM) = REMSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+          TAMM(IBEAM,JBEAM) = TRAMSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+
+        ENDDO
+      ENDDO
+
+      CALL WRC('RAMP', RAMP, MKNT*MKNT)
+      CALL WRC('TAPP', TAPP, MKNT*MKNT)
+      CALL WRC('RAPM', RAPM, MKNT*MKNT)
+      CALL WRC('TAMM', TAMM, MKNT*MKNT)
       END
 
       SUBROUTINE OXDRV

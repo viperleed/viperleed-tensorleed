@@ -71,7 +71,8 @@ private helper), `combine_bulk_layers` (`DBLGAS_MOD`) and `stack_layer`
 (`DBGT_MOD`); the plane-wave propagators of the three come from one
 private procedure. They take an `energy_point`, and `layer_doubling` the
 `control` type for `EPS` and `LITER`; the matrices stay packed buffers
-(section 4.2). The routine tests of
+(section 4.2). `load_layer_matrices` takes the matrices of one layer type
+from the driver's storage of all of them. The routine tests of
 `tests/tier1/test_refcalc_routines.py` cover them.
 
 Stage 7 puts the top layer and everything after it into three modules.

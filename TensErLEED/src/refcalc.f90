@@ -64,8 +64,8 @@
 
 !  module of the layer stacking
 
-  USE layer_stacking, ONLY: layer_doubling, combine_bulk_layers, &
-      stack_layer
+  USE layer_stacking, ONLY: load_layer_matrices, layer_doubling, &
+      combine_bulk_layers, stack_layer
 
 !  module of the top layer and the outgoing amplitudes
 
@@ -1235,21 +1235,10 @@
 !  possible in bulk (e.g. hcp stacking sequence, ordered alloys), a call to
 !  combine_bulk_layers is necessary before!)
 
-        DO JBEAM = 1,MKNT
-          DO IBEAM = 1,MKNT
-
-            RAMP(IBEAM,JBEAM) = REPSTO(TOPLAYB,IBEAM,JBEAM)
-            TAPP(IBEAM,JBEAM) = TRAPSTO(TOPLAYB,IBEAM,JBEAM)
-            RAPM(IBEAM,JBEAM) = REMSTO(TOPLAYB,IBEAM,JBEAM)
-            TAMM(IBEAM,JBEAM) = TRAMSTO(TOPLAYB,IBEAM,JBEAM)
-
-            RBMP(IBEAM,JBEAM) = REPSTO(BOTLAYB,IBEAM,JBEAM)
-            TBPP(IBEAM,JBEAM) = TRAPSTO(BOTLAYB,IBEAM,JBEAM)
-            RBPM(IBEAM,JBEAM) = REMSTO(BOTLAYB,IBEAM,JBEAM)
-            TBMM(IBEAM,JBEAM) = TRAMSTO(BOTLAYB,IBEAM,JBEAM)
-
-          ENDDO
-        ENDDO
+        CALL load_layer_matrices(TOPLAYB, MNLTYPE, MKNT, REPSTO, TRAPSTO, &
+          REMSTO, TRAMSTO, RAMP, TAPP, RAPM, TAMM)
+        CALL load_layer_matrices(BOTLAYB, MNLTYPE, MKNT, REPSTO, TRAPSTO, &
+          REMSTO, TRAMSTO, RBMP, TBPP, RBPM, TBMM)
 
         CALL combine_bulk_layers(RAMP, TAPP, RAPM, TAMM, RBMP, TBPP, &
           RBPM, TBMM, ASBULK, NT, PQ, S1, S2, PP, &
@@ -1285,22 +1274,10 @@
 
       DO ISTACK = NSTACK,2,-1
 
-        DO JBEAM = 1,MKNT
-          DO IBEAM = 1,MKNT
-
-            RAMP(IBEAM,JBEAM) = REPSTO(LTYPE(ISTACK),IBEAM,JBEAM)
-            TAPP(IBEAM,JBEAM) = TRAPSTO(LTYPE(ISTACK),IBEAM,JBEAM)
-            RAPM(IBEAM,JBEAM) = REMSTO(LTYPE(ISTACK),IBEAM,JBEAM)
-            TAMM(IBEAM,JBEAM) = TRAMSTO(LTYPE(ISTACK),IBEAM,JBEAM)
-
-            REBELO(IBEAM,JBEAM) = REABOV(IBEAM,JBEAM)
-
-          ENDDO
-        ENDDO
-
-        DO I = 1,3
-          ASV(I) = LDIST(ISTACK,I)
-        ENDDO
+        CALL load_layer_matrices(LTYPE(ISTACK), MNLTYPE, MKNT, REPSTO, &
+          TRAPSTO, REMSTO, TRAMSTO, RAMP, TAPP, RAPM, TAMM)
+        REBELO = REABOV
+        ASV = LDIST(ISTACK,:)
 
         CALL stack_layer(RAMP, TAPP, RAPM, TAMM, REBELO, REABOV, ASV, &  ! << optimize? TODO
           NT, PQ, EFSCAM(:,:,ISTACK), &
@@ -1316,20 +1293,9 @@
 !  add top layer and compute outgoing amplitudes XI
 !*************************************************************
 
-      DO JBEAM = 1,MKNT
-        DO IBEAM = 1,MKNT
-
-          RAMP(IBEAM,JBEAM) = REPSTO(LTYPE(1),IBEAM,JBEAM)
-          TAPP(IBEAM,JBEAM) = TRAPSTO(LTYPE(1),IBEAM,JBEAM)
-          RAPM(IBEAM,JBEAM) = REMSTO(LTYPE(1),IBEAM,JBEAM)
-          TAMM(IBEAM,JBEAM) = TRAMSTO(LTYPE(1),IBEAM,JBEAM)
-
-        ENDDO
-      ENDDO
-
-      DO I = 1,3
-        ASV(I) = LDIST(1,I)
-      ENDDO
+      CALL load_layer_matrices(LTYPE(1), MNLTYPE, MKNT, REPSTO, TRAPSTO, &
+        REMSTO, TRAMSTO, RAMP, TAPP, RAPM, TAMM)
+      ASV = LDIST(1,:)
 
 !     2021-08-26 Michele Riva: Compute the propagators for beams between
 !     vacuum and top layer, as well as between top layer and the rest of

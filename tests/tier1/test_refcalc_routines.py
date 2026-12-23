@@ -14,7 +14,8 @@ composite layer: SRTLAY with GHMAT, TAUMAT, and RTINV_SIMPLE; and the
 stacking of layers: SUBRAS_BLAS (with TLRTA_BLAS), DBLGAS_MOD and DBGT_MOD;
 the top layer: GET_TOPLAY_PROPAGATORS, and chained with it
 GET_TOPLAY_MULTSCATT and ADREF2T; MULTAMP_OPT; FINAL1 (with ZGE and ZTU) and
-FINALOV; DECIDE; and the computations of RINT_SIMPLE and OUTXIST. Large
+FINALOV; DECIDE; and the computations of RINT_SIMPLE and OUTXIST; and the copies of the layer
+matrices of the stacking in ref-calc.f. Large
 arrays are compared by a digest of their bits and their leading values; what
 SUBRAS_BLAS and DECIDE write to stdout is compared as the block STDOUT (its lines).
 For the cases in STOPS the routines stop with an error instead; their

@@ -20,10 +20,42 @@ module layer_stacking
   complex(sp), parameter :: c_one = (1.0_sp, 0.0_sp)
   complex(sp), parameter :: c_m_one = (-1.0_sp, 0.0_sp)
 
+  public :: load_layer_matrices
   public :: layer_doubling, combine_bulk_layers, stack_layer
   public :: plane_wave_propagators
 
 contains
+
+  !> Reflection and transmission matrices of one layer type, taken from the
+  !! matrices stored for every layer type. The whole (nmax, nmax) buffers
+  !! are copied, not only the part that the beams in use hold.
+  subroutine load_layer_matrices(layer_type, n_types, nmax, repsto, trapsto, &
+                                 remsto, tramsto, ra, ta, rb, tb)
+    !> Layer type to load.
+    integer, intent(in) :: layer_type
+    !> Number of layer types and size of the matrices of the storage.
+    integer, intent(in) :: n_types, nmax
+    !> Stored reflection and transmission matrices for incidence towards the
+    !! solid, and for incidence away from it.
+    complex(sp), intent(in) :: repsto(n_types, nmax, nmax)
+    complex(sp), intent(in) :: trapsto(n_types, nmax, nmax)
+    complex(sp), intent(in) :: remsto(n_types, nmax, nmax)
+    complex(sp), intent(in) :: tramsto(n_types, nmax, nmax)
+    !> The matrices of layer_type, in the same order as the storage.
+    complex(sp), intent(out) :: ra(nmax, nmax), ta(nmax, nmax)
+    complex(sp), intent(out) :: rb(nmax, nmax), tb(nmax, nmax)
+
+    integer :: i, j
+
+    do j = 1, nmax
+      do i = 1, nmax
+        ra(i, j) = repsto(layer_type, i, j)
+        ta(i, j) = trapsto(layer_type, i, j)
+        rb(i, j) = remsto(layer_type, i, j)
+        tb(i, j) = tramsto(layer_type, i, j)
+      end do
+    end do
+  end subroutine load_layer_matrices
 
   !> Reflection and transmission matrices of a semi-infinite stack of
   !! identical layers (legacy SUBRAS_BLAS), by repeated doubling of the
