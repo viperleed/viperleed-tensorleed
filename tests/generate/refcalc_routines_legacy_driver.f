@@ -128,6 +128,8 @@ C  FMAT with the cutoff distance of ref-calc.f
         CALL BIDRV
       ELSE IF (NAME.EQ.'CPSETUP') THEN
         CALL CSDRV
+      ELSE IF (NAME.EQ.'DCUT') THEN
+        CALL DTDRV
       ELSE IF (NAME.EQ.'RINT') THEN
         CALL RIDRV
       ELSE IF (NAME.EQ.'OUTXIST') THEN
@@ -1603,4 +1605,22 @@ C  layer ILTYPE, the statements of ref-calc.f without COPYPOS
       CALL WRI('SIZES', (/NLAY2,LMG,LMN,LM2N,NTAU,LMT/), 6)
       CALL WRI('LPS', LPS, NLAY)
       CALL WRC('TSF', TSF(1:NSITE,1:LMAX1), NSITE*LMAX1)
+      END SUBROUTINE
+
+      SUBROUTINE DTDRV
+C  The limiting radius of the lattice sums, the statement of ref-calc.f
+      IMPLICIT NONE
+      INTEGER N, I
+      REAL E, VPI, DCUTS, OUT(16), RDR1
+
+      READ(5,*) N
+      DO I = 1,N
+        E = RDR1()
+        VPI = RDR1()
+
+      DCUTS =  - 5.0 * SQRT(2.0*E)/(AMIN1(VPI, - 0.05))
+
+        OUT(I) = DCUTS
+      END DO
+      CALL WRR('DCUT', OUT, N)
       END SUBROUTINE

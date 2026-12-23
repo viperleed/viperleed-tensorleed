@@ -53,7 +53,7 @@ elements), `inner_potential_ev` (the driver's real inner potential), the beam se
 `bravais_layer_matrices` (with `intralayer_matrix` and `matrix_elements` as
 private helpers). The new type `energy_point` (energy, k-parallel,
 imaginary potential) in `leed_types` replaces the blank COMMON of the
-routines of this stage; `TV` and `LMAX` stay plain arguments. The routines
+routines of this stage; `TV` and `LMAX` stay plain arguments. `lattice_sum_cutoff` there is the driver's limiting radius of the lattice sums. The routines
 keep the precision and packed buffers of the legacy ones (section 4.2) and
 reproduce their results bit for bit (`tests/tier1/test_refcalc_routines.py`).
 

@@ -18,6 +18,7 @@ module bravais_layer
 
   public :: sublattice_equivalences, lattice_sums, spherical_harmonics
   public :: bravais_layer_matrices, beams_ylm, copy_x_matrices
+  public :: lattice_sum_cutoff
 
   !> Small number to compare the phase factors of sublattice vectors
   !! (the legacy argument EPSD).
@@ -123,6 +124,16 @@ contains
       end do
     end do
   end subroutine sublattice_equivalences
+
+  !> The limiting radius of the lattice sums (argument dcut of lattice_sums)
+  !! at the energy inside the crystal, from the imaginary potential vpi; vpi
+  !! counts as at most -0.05.
+  pure function lattice_sum_cutoff(energy, vpi) result(dcut)
+    real(sp), intent(in) :: energy, vpi
+    real(sp) :: dcut
+
+    dcut = -5.0_sp * sqrt(2.0_sp * energy) / min(vpi, -0.05_sp)
+  end function lattice_sum_cutoff
 
   !> Lattice sums over each sublattice of the superlattice (legacy FMAT).
   !! Author: Pendry.

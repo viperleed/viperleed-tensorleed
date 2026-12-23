@@ -59,7 +59,7 @@
   USE beam_selection, ONLY: select_beams, prepare_exit_beam, &
       exit_beam_index, correct_beam_limit, parallel_momenta
   USE bravais_layer, ONLY: sublattice_equivalences, lattice_sums, &
-      bravais_layer_matrices, beams_ylm, copy_x_matrices
+      bravais_layer_matrices, beams_ylm, copy_x_matrices, lattice_sum_cutoff
   USE composite_layer, ONLY: copy_subplane_positions, set_up_composite_layer, &
       composite_layer_matrices
 
@@ -305,8 +305,7 @@
 
 !  E    : current energy
 !  EEV  : vacuum energy in eV (for output purposes)
-!  DCUTS,DCUTO: limiting radii for lattice sums in lattice_sums -
-!               DCUTS, DCUTO identical here.
+!  DCUTS: limiting radius for lattice sums in lattice_sums
 !  KSQ : total squared momentum of beams outside the crystal
 !  AK2,AK3: x and y momentum of incident beam
 !  PSQ  : lateral momentum of Tensor LEED beams relative to
@@ -315,7 +314,7 @@
 !         (for use as incident beams in time-reversed LEED calculation)
 
   REAL E,EEV
-  REAL DCUTS,DCUTO
+  REAL DCUTS
   REAL KSQ,AK2,AK3
   REAL PSQ,AK2M,AK3M
   DIMENSION PSQ(2,MNT0),AK2M(MNT0),AK3M(MNT0)
@@ -848,12 +847,9 @@
     write(6,*) "Energy in crystal: ", E, " Hartrees."
     write(6,*) "That's ", EEV, " eV in the vacuum."
 
-!  SET LIMITING RADII ON LATTICE SUMS, POSSIBLY DIFFERENT FOR SUBSTRATE
-!  (DCUTS) AND OVERLAYER (DCUTO) (currently DCUTO = DCUTS)
-!  used in lattice_sums ...
+!  limiting radius of the lattice sums in lattice_sums
 
-    DCUTS =  - 5.0 * SQRT(2.0*E)/(AMIN1(VPI, - 0.05))
-    DCUTO =  - 5.0 * SQRT(2.0*E)/(AMIN1(VPI, - 0.05))
+    DCUTS = lattice_sum_cutoff(E,VPI)
 
 !  compute components of incident vector and of the Tensor LEED output
 !  beams parallel to surface

@@ -16,7 +16,8 @@ the top layer: GET_TOPLAY_PROPAGATORS, and chained with it
 GET_TOPLAY_MULTSCATT and ADREF2T; MULTAMP_OPT; the waves of the tensor loop;
 FINAL1 (with ZGE and ZTU) and
 FINALOV; DECIDE; and the computations of RINT_SIMPLE and OUTXIST; and the inner
-potential, the correction of TST, the parallel momenta and the copies of the X-matrices and layer
+potential, the correction of TST, the parallel momenta, the setup of a composite layer,
+the radius of the lattice sums and the copies of the X-matrices and layer
 matrices of the stacking and the search for the current beam in the beam set of
 ref-calc.f. Large
 arrays are compared by a digest of their bits and their leading values; what

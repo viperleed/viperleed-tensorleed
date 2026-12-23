@@ -67712,6 +67712,41 @@
      ]
     }
    }
+  },
+  {
+   "id": "lattice_sum_cutoff",
+   "covers": "the radius of the lattice sums for imaginary potentials below, at and above the bound",
+   "stdin": [
+    "DCUT",
+    "6",
+    "3fc00000",
+    "be3851ec",
+    "40a9999a",
+    "be4ccccd",
+    "40e00000",
+    "bd4ccccd",
+    "40e00000",
+    "bd48b439",
+    "40466666",
+    "00000000",
+    "408ccccd",
+    "3dcccccd"
+   ],
+   "expected": {
+    "DCUT": {
+     "kind": "r4",
+     "n": 6,
+     "sha256": "c4a1043ec6974eec06092dd6f85267a5386ba886514cd213e7eb81300c28e6da",
+     "head": [
+      "42407338",
+      "42a2c9c9",
+      "43bb1538",
+      "43bb1538",
+      "4378ff7c",
+      "439452f0"
+     ]
+    }
+   }
   }
  ]
 }

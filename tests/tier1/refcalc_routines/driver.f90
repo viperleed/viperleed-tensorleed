@@ -83,6 +83,7 @@
 !!            spqf(2, knt), npu(nt0).
 !!   CPSETUP: name, nltype nnsub nsite lmax1 iltype, nsub(nltype), then per
 !!            layer type stype(nsub), tmat(nsite, lmax1).
+!!   DCUT:    name, n, then per call: energy, vpi.
 !!   OUTXIST: name, nt nt0 nspq l1, e, pqf(2, nt), spqf(2, nspq), npu(nt0),
 !!            xi(nt), caf(l1).
 !! generate/refcalc_routines_legacy_driver.f is the same driver for the
@@ -98,7 +99,8 @@ program refcalc_routines_driver
                             correct_beam_limit, parallel_momenta
   use bravais_layer, only: sublattice_equivalences, lattice_sums, &
                            spherical_harmonics, bravais_layer_matrices, &
-                           beams_ylm, copy_x_matrices
+                           beams_ylm, copy_x_matrices, &
+                           lattice_sum_cutoff
   use composite_layer, only: sort_subplanes, interplanar_propagators, &
                              subplane_scattering, copy_subplane_positions, &
                              composite_layer_matrices, &
@@ -178,6 +180,8 @@ program refcalc_routines_driver
     call exit_beam_index_case()
   case ('CPSETUP')
     call composite_setup_case()
+  case ('DCUT')
+    call lattice_sum_cutoff_case()
   case ('RINT')
     call intensity_case()
   case ('OUTXIST')
@@ -1251,6 +1255,22 @@ contains
     call write_int('LPS', lps(1:nsub(iltype)))
     call write_complex('TSF', reshape(tsf, [nsite * lmax1]))
   end subroutine composite_setup_case
+
+  !> The limiting radius of the lattice sums.
+  subroutine lattice_sum_cutoff_case()
+    integer :: n, i
+    real(sp) :: energy, vpi
+    real(sp), allocatable :: dcut(:)
+
+    read(5, *) n
+    allocate(dcut(n))
+    do i = 1, n
+      energy = read_real()
+      vpi = read_real()
+      dcut(i) = lattice_sum_cutoff(energy, vpi)
+    end do
+    call write_real('DCUT', dcut)
+  end subroutine lattice_sum_cutoff_case
 
   !> The index of the exit beam in the beam set.
   subroutine exit_beam_index_case()

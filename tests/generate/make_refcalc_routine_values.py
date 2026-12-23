@@ -1102,6 +1102,15 @@ def _composite_setup_cases():
               *_complex_lines(_random_complex(rng, (nsite, lmax1)).ravel(order="F"))])]
 
 
+def _lattice_sum_cutoff_cases():
+    """The case of the limiting radius of the lattice sums: an imaginary
+    potential below the bound -0.05, at it, above it, zero and positive."""
+    calls = [(1.5, -0.18), (5.3, -0.2), (7.0, -0.05), (7.0, -0.049), (3.1, 0.0), (4.4, 0.1)]
+    return [("lattice_sum_cutoff", "the radius of the lattice sums for imaginary potentials "
+             "below, at and above the bound",
+             ["DCUT", str(len(calls)), *[_hex(_F32(x)) for call in calls for x in call]])]
+
+
 def _inner_potential_cases():
     """The cases of the inner potential: below, at and above the reduced
     energy 1, with and without the clamp at c4, and with em = 0."""
@@ -1183,7 +1192,8 @@ def _amplitude_cases():
             *_rint_cases(), *_inner_potential_cases(),
             *_beam_limit_cases(), *_parallel_momenta_cases(),
             *_exit_beam_index_cases(), *_outxist_cases(),
-            *_composite_setup_cases()]
+            *_composite_setup_cases(),
+            *_lattice_sum_cutoff_cases()]
 
 
 def build_legacy_driver(tl, workdir, flags):
