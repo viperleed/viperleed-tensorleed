@@ -20,8 +20,8 @@
 # -std=f2018; their objects go to BUILDDIR/obj/<program> and their module
 # files to BUILDDIR/mod/<program>, so modules of the same name in the two
 # programs do not clash. refcalc links them with the fixed-form
-# src/ref-calc.f and lib/lib.tleed.f, which keep their legacy flags and are
-# exempt from -std. <PROGRAM>_SOURCES lists all sources of a program.
+# src/ref-calc.f, which keeps its legacy flags and is exempt from -std.
+# <PROGRAM>_SOURCES lists all sources of a program.
 
 FC = gfortran
 FFLAGS = -O2
@@ -39,7 +39,7 @@ REFCALC_F90 = lib/kinds.f90 lib/constants.f90 lib/leed_types.f90 \
               lib/bravais_layer.f90 lib/composite_layer.f90 \
               lib/layer_stacking.f90 lib/surface_amplitudes.f90 \
               lib/leed_input.f90
-REFCALC_SOURCES = $(REFCALC_F90) src/ref-calc.f lib/lib.tleed.f
+REFCALC_SOURCES = $(REFCALC_F90) src/ref-calc.f
 RFACTOR_F90 = lib/rfacsb.f90 src/rfactor.f90
 RFACTOR_SOURCES = $(RFACTOR_F90)
 
@@ -85,15 +85,11 @@ $(B)/obj/rfactor/%.o: %.f90 | $(B)/obj/rfactor $(B)/mod/rfactor
 	$(FC) $(FFLAGS) $(STD_FFLAGS) -J$(B)/mod/rfactor -o $@ -c $<
 
 # ref-calc: the driver uses the modules, so it depends on their objects
-# (an incremental make rebuilds it when a module changes); lib.tleed.f
-# uses none
+# (an incremental make rebuilds it when a module changes)
 $(B)/ref-calc.o: src/ref-calc.f src/GLOBAL $(B)/PARAM $(REFCALC_F90_OBJ)
 	$(FC) $(FFLAGS) -I$(B) -I$(B)/mod/refcalc -o $@ -c $<
 
-$(B)/lib.tleed.o: lib/lib.tleed.f src/GLOBAL | $(B)
-	$(FC) $(FFLAGS) -Isrc -I$(B) -o $@ -c $<
-
-$(B)/refcalc: $(REFCALC_F90_OBJ) $(B)/ref-calc.o $(B)/lib.tleed.o
+$(B)/refcalc: $(REFCALC_F90_OBJ) $(B)/ref-calc.o
 	$(FC) $(FFLAGS) -o $@ $^ $(LDLIBS)
 
 # rfactor

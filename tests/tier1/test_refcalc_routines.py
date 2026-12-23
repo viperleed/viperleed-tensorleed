@@ -89,21 +89,15 @@ def _compile(cmd, workdir):
 @pytest.fixture(scope="module", params=[RELEASE, DEBUG], ids=lambda f: f.name)
 def driver(request, tl_root, tmp_path_factory):
     """The driver executable built against the tree's sources of ref-calc: its
-    free-form modules (in the order of the Makefile) and lib/lib.tleed.f."""
+    free-form modules (in the order of the Makefile)."""
     flags = request.param
     workdir = tmp_path_factory.mktemp(f"refcalc-driver-{flags.name}")
     sources = program_sources(tl_root, "refcalc")
     modules = [src for src in sources if src.suffix == ".f90"]
-    legacy = [src for src in sources if src.name == "lib.tleed.f"]
     objects = []
     for src in [*modules, DATA / "driver.f90"]:
         obj = workdir / f"{src.stem}.o"
         _compile(["gfortran", *flags.compile.split(), "-std=f2018", "-w", "-J", str(workdir),
-                  "-c", "-o", str(obj), str(src)], workdir)
-        objects.append(obj)
-    for src in legacy:
-        obj = workdir / f"{src.stem}.o"
-        _compile(["gfortran", *flags.compile.split(), "-w", "-I", str(src.parents[1] / "src"),
                   "-c", "-o", str(obj), str(src)], workdir)
         objects.append(obj)
     exe = workdir / "driver"

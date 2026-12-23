@@ -117,12 +117,11 @@ Makefile in dependency order (modules first).
 ## 3. Routine map
 
 `lib/lib.tleed.f` holds only `TSCATF`, `PSTEMP`, `BESSEL` and `CPPP`, which
-`delta` (`src/delta.f`, `lib/lib.delta.f`) uses, and `DEBWAL` and `ZSU`,
-which nothing calls; the latter two are not ported and leave the library in
-stage 8. The four routines of `delta` stay textually unchanged (guarded by
-`tests/tier1/test_delta.py`); `ref-calc` has its own module versions. Every
-other legacy routine left the library when it was ported. `lib/lib.tleed.f`
-never `use`s a module.
+`delta` (`src/delta.f`, `lib/lib.delta.f`) uses; `ref-calc` does not link it
+and has its own module versions. The four routines stay textually unchanged
+(guarded by `tests/tier1/test_delta.py`). Every other legacy routine left the
+library when it was ported, and `DEBWAL` and `ZSU`, which nothing calls, were
+removed without a port. `lib/lib.tleed.f` never `use`s a module.
 
 Column "I/O" marks routines that read or write files; their I/O moves to
 `leed_input` or `leed_output`.
@@ -400,9 +399,9 @@ change.
 - **Standard and headers.** New files are free-form Fortran 2018 and
   compile with `-std=f2018` (`STD_FFLAGS` in the Makefile;
   `tests/unit/test_makefile.py` checks every free-form file the Makefile lists); the
-  fixed-form `src/ref-calc.f` and `lib/lib.tleed.f` are exempt. Each file
-  starts with a Doxygen `\file`/`\brief` header as in `lib/kinds.f90`;
-  history and attribution comments of the ported legacy routines move with
+  fixed-form `src/ref-calc.f` is exempt, as are `delta`'s sources,
+  `lib/lib.tleed.f` among them. Each file starts with a Doxygen
+  `\file`/`\brief` header as in `lib/kinds.f90`; history and attribution comments of the ported legacy routines move with
   them. Headers do not claim a language version ("Fortran 90 version").
 - **Kinds.** Every real and complex uses `sp` or `dp` from `kinds`; legacy
   default `REAL`/`COMPLEX` become `sp`, `REAL*8`/`COMPLEX*16` become `dp`.
