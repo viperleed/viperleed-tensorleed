@@ -913,6 +913,22 @@ def _top_cases():
     return cases
 
 
+def _propagate_cases():
+    """The cases of the waves onto and from a layer of the tensor loop:
+    5 beams in buffers for 7; only a layer from the second one on with
+    tensor output is processed."""
+    rng = np.random.default_rng(700)
+    n, mknt = 5, 7
+    return [(f"propl_{ident}", f"the tensor loop of ref-calc.f, {what}",
+             ["PROPL", f"{n} {mknt} {istack} {tens}",
+              *[line for size in ((n, n), (n, n), mknt, mknt, mknt)
+                for line in _complex_lines(_random_complex(rng, size))]])
+            for ident, what, istack, tens in (
+                ("top_layer", "the top layer with tensor output", 1, 1),
+                ("no_tensor", "the second layer without tensor output", 2, 0),
+                ("tensor_layer", "the third layer with tensor output", 3, 1))]
+
+
 def _final1_cases():
     """The cases of FINAL1. The matrices have random entries, so ZGE
     interchanges rows; the sparse case has zeros and entries below EMACH."""
@@ -1080,7 +1096,8 @@ def _outxist_cases():
 def _amplitude_cases():
     """The cases of the routines of the layer copies, the top layer, the tensor amplitudes,
     DECIDE, the intensities and the output beams."""
-    return [*_load_layer_cases(), *_top_cases(), *_final1_cases(), *_finalov_cases(), *_decide_cases(),
+    return [*_load_layer_cases(), *_top_cases(), *_propagate_cases(),
+            *_final1_cases(), *_finalov_cases(), *_decide_cases(),
             *_rint_cases(),
             *_exit_beam_index_cases(), *_outxist_cases()]
 

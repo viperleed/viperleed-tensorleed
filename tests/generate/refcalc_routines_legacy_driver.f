@@ -6,7 +6,7 @@ C  BEAMS_YLM, FMAT, RSMF_SIMPLE), the composite layer (SRTLAY and
 C  GHMAT; TAUMAT; RTINV_SIMPLE), and the stacking of layers
 C  (SUBRAS_BLAS with TLRTA_BLAS; DBLGAS_MOD; DBGT_MOD), the top layer
 C  (GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT, ADREF2T,
-C  MULTAMP_OPT), the tensor amplitudes (FINAL1 with ZGE and ZTU;
+C  MULTAMP_OPT), the waves of the tensor loop, the tensor amplitudes (FINAL1 with ZGE and ZTU;
 C  FINALOV), DECIDE, the intensities of RINT_SIMPLE, the beam search
 C  of OUTXIST, and the copies of the layer matrices and the search for
 C  the current beam of ref-calc.f, on the inputs read from stdin and prints their results.
@@ -107,6 +107,8 @@ C  FMAT with the cutoff distance of ref-calc.f
         CALL TPDRV(NAME)
       ELSE IF (NAME.EQ.'MULTAMP') THEN
         CALL MADRV
+      ELSE IF (NAME.EQ.'PROPL') THEN
+        CALL PRDRV
       ELSE IF (NAME.EQ.'FINAL1') THEN
         CALL F1DRV
       ELSE IF (NAME.EQ.'FINALOV') THEN
@@ -1092,6 +1094,45 @@ C  MULTAMP_OPT on N beams in buffers for MKNT
       CALL WRC('OUTAMP', AOUT, MKNT)
       CALL WRC('INAMP', AIN, MKNT)
       CALL WRC('MATRIX', M, MKNT*MKNT)
+      END
+
+      SUBROUTINE PRDRV
+C  The waves onto and from a layer of the stack as ref-calc.f computes
+C  them in its tensor loop
+      IMPLICIT NONE
+      INTEGER NT, MKNT, ISTACK, IBEAM, ITENS
+      INTEGER, ALLOCATABLE :: TENS(:)
+      COMPLEX, ALLOCATABLE :: EFSCAM(:,:,:), EFSCAP(:,:,:)
+      COMPLEX, ALLOCATABLE :: APLUS(:), AMINUS(:), ADOWN(:)
+
+      READ(5,*) NT, MKNT, ISTACK, ITENS
+      ALLOCATE(TENS(ISTACK), EFSCAM(MKNT,MKNT,ISTACK),
+     +         EFSCAP(MKNT,MKNT,ISTACK), APLUS(MKNT), AMINUS(MKNT),
+     +         ADOWN(MKNT))
+      TENS = 0
+      TENS(ISTACK) = ITENS
+      CALL LOADM(EFSCAM(1,1,ISTACK), NT, MKNT)
+      CALL LOADM(EFSCAP(1,1,ISTACK), NT, MKNT)
+      CALL RDC(APLUS, MKNT)
+      CALL RDC(AMINUS, MKNT)
+      CALL RDC(ADOWN, MKNT)
+
+      IF ((ISTACK.ge.2).and.(TENS(ISTACK).eq.1)) THEN
+
+        DO IBEAM = 1,MKNT
+
+          APLUS(IBEAM) = ADOWN(IBEAM)
+
+        ENDDO
+
+        CALL MULTAMP_OPT(APLUS,AMINUS,EFSCAM(1,1,ISTACK),NT)
+        CALL MULTAMP_OPT(APLUS,ADOWN,EFSCAP(1,1,ISTACK),NT)
+
+      END IF
+
+      CALL WRC('APLUS', APLUS, MKNT)
+      CALL WRC('AMINUS', AMINUS, MKNT)
+      CALL WRC('ADOWN', ADOWN, MKNT)
       END
 
       SUBROUTINE F1DRV

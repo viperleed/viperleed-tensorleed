@@ -63,6 +63,8 @@
 !!            matrices RTOP_BELOW, RREST_ABOVE, RA, TA, TAM and XI(n);
 !!            it chains propagators, multiple scattering and ADREF2T.
 !!   MULTAMP: name, n mknt, the matrix, the amplitudes.
+!!   PROPL:   name, n mknt istack tens, efscam, efscap (n x n), aplus(mknt),
+!!            aminus(mknt), adown(mknt).
 !!   FINAL1:  name, lmax nt, emach, aplus(nt), aminus(nt), cylm, xodst, xevst.
 !!   FINALOV: name, lmax nt mknt lmn mlmn, the number of calls, their
 !!            NLAYER, e, vpi, tstore(2, lmn, nt), aplus, aminus,
@@ -97,6 +99,7 @@ program refcalc_routines_driver
   use surface_amplitudes, only: top_layer_propagators, &
                                 top_layer_multiple_scattering, &
                                 top_layer_amplitudes, multiply_amplitudes, &
+                                propagate_to_layer, &
                                 bravais_layer_amplitudes, sublayer_amplitudes, &
                                 beam_intensities, output_beam_amplitudes
   implicit none
@@ -144,6 +147,8 @@ program refcalc_routines_driver
     call top_layer_case(trim(name))
   case ('MULTAMP')
     call multiply_amplitudes_case()
+  case ('PROPL')
+    call propagate_to_layer_case()
   case ('FINAL1')
     call tensor_amplitudes_case()
   case ('FINALOV')
@@ -937,6 +942,26 @@ contains
     call write_complex('INAMP', ain)
     call write_complex('MATRIX', m)
   end subroutine multiply_amplitudes_case
+
+  !> The waves onto and from a layer of the stack.
+  subroutine propagate_to_layer_case()
+    integer :: n, mknt, istack, tens
+    complex(sp), allocatable :: efscam(:), efscap(:), aplus(:), aminus(:), adown(:)
+
+    read(5, *) n, mknt, istack, tens
+    allocate(efscam(mknt * mknt), efscap(mknt * mknt), aplus(mknt), &
+             aminus(mknt), adown(mknt))
+    call load_matrix(efscam, n)
+    call load_matrix(efscap, n)
+    call read_complexes(aplus)
+    call read_complexes(aminus)
+    call read_complexes(adown)
+    call propagate_to_layer(istack, tens, n, mknt, efscam, efscap, aplus, &
+                            aminus, adown)
+    call write_complex('APLUS', aplus)
+    call write_complex('AMINUS', aminus)
+    call write_complex('ADOWN', adown)
+  end subroutine propagate_to_layer_case
 
   !> FINAL1 (with ZGE and ZTU).
   subroutine tensor_amplitudes_case()

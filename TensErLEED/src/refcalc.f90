@@ -73,7 +73,7 @@
   USE surface_amplitudes, ONLY: top_layer_propagators, &
       top_layer_multiple_scattering, &
       top_layer_amplitudes, &
-      multiply_amplitudes, &
+      propagate_to_layer, &
       bravais_layer_amplitudes, &
       sublayer_amplitudes, &
       beam_intensities, &
@@ -1383,27 +1383,11 @@
 
     DO ISTACK = 1,NSTACK,1
 
-! Michele Riva & Florian Kraushofer: add .and.(TENS(ISTACK).eq.1)
-! to prevent unnecessary calculation in case no tensor output
-! is required.
+!  wave field onto and from the current layer, from the known field above
+!  (only for layers with tensor output)
 
-      IF ((ISTACK.ge.2).and.(TENS(ISTACK).eq.1)) THEN
-
-!  compute (plane-wave) wave-field onto and from current layer using the
-!  known wave-field from above
-
-        DO IBEAM = 1,MKNT
-
-          APLUS(IBEAM) = ADOWN(IBEAM)
-
-        ENDDO
-
-        CALL multiply_amplitudes(APLUS, AMINUS, &
-        EFSCAM(:,:,ISTACK), NT)
-        CALL multiply_amplitudes(APLUS, ADOWN, &
-        EFSCAP(:,:,ISTACK), NT)
-
-      END IF
+      CALL propagate_to_layer(ISTACK,TENS(ISTACK),NT,MKNT, &
+        EFSCAM(:,:,ISTACK),EFSCAP(:,:,ISTACK),APLUS,AMINUS,ADOWN)
 
 !  produce ALM and output if desired
 

@@ -80,7 +80,8 @@ Stage 7 puts the top layer and everything after it into three modules.
 (`GET_TOPLAY_PROPAGATORS`, on top of `plane_wave_propagators` of
 `layer_stacking`), `top_layer_multiple_scattering`
 (`GET_TOPLAY_MULTSCATT`), `top_layer_amplitudes` (`ADREF2T`),
-`multiply_amplitudes` (`MULTAMP_OPT`), the intensities
+`multiply_amplitudes` (`MULTAMP_OPT`), `propagate_to_layer` (the wave
+field onto a layer with tensor output), the intensities
 `beam_intensities` (`RINT_SIMPLE`), the selection
 `output_beam_amplitudes` of the amplitudes that the tensor files hold
 (part of `OUTXIST`), and the tensor amplitudes
@@ -311,8 +312,8 @@ Hazards of each block:
     `EFSCAM(1,1,ISTACK)` and `EFSCAP(1,1,ISTACK)` to `DBGT_MOD` (`S1(N,N)`,
     `S2(N,N)`) and to `MULTAMP_OPT` (`MATRIX(N,N)`): one stack slice,
     packed with leading dimension `NT`. `stack_layer` and
-    `multiply_amplitudes` take the explicit sections `efscam(:,:,istack)` and
-    `efscap(:,:,istack)`.
+    `multiply_amplitudes` (the latter also through `propagate_to_layer`) take
+    the explicit sections `efscam(:,:,istack)` and `efscap(:,:,istack)`.
   - `PQ(2,NT)`: `RTINV_SIMPLE` passes `PQ(1,1+NA)` to `GHMAT`, which
     declares `PQ(2)`: the k-parallel offset of the first beam of the
     current beam set.

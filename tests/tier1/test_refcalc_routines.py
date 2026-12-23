@@ -13,7 +13,8 @@ and RSMF_SIMPLE (with XM and MFOLD_SIMPLE) chained as in ref-calc; and the
 composite layer: SRTLAY with GHMAT, TAUMAT, and RTINV_SIMPLE; and the
 stacking of layers: SUBRAS_BLAS (with TLRTA_BLAS), DBLGAS_MOD and DBGT_MOD;
 the top layer: GET_TOPLAY_PROPAGATORS, and chained with it
-GET_TOPLAY_MULTSCATT and ADREF2T; MULTAMP_OPT; FINAL1 (with ZGE and ZTU) and
+GET_TOPLAY_MULTSCATT and ADREF2T; MULTAMP_OPT; the waves of the tensor loop;
+FINAL1 (with ZGE and ZTU) and
 FINALOV; DECIDE; and the computations of RINT_SIMPLE and OUTXIST; and the copies of the layer
 matrices of the stacking and the search for the current beam in the beam set of
 ref-calc.f. Large
