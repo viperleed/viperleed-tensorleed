@@ -48,7 +48,8 @@ Stage 4 adds the atomic t-matrices to `atomic_scattering`
 (`atomic_tmatrix`, with `thermal_phase_shifts` and `spherical_bessel` as
 private helpers, and `accumulate_atomic_tmatrix` for the sum over
 elements), the beam selection `select_beams` in `beam_selection`, and in
-`bravais_layer` `lattice_sums`, `spherical_harmonics`, `beams_ylm` and
+`bravais_layer` `lattice_sums`, `spherical_harmonics`, `beams_ylm`,
+`copy_x_matrices` (the driver's copies of the X-matrices) and
 `bravais_layer_matrices` (with `intralayer_matrix` and `matrix_elements` as
 private helpers). The new type `energy_point` (energy, k-parallel,
 imaginary potential) in `leed_types` replaces the blank COMMON of the

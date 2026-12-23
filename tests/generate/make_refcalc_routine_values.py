@@ -1055,6 +1055,18 @@ def _load_layer_cases():
                 _complex_lines(_random_complex(rng, (n_types, mknt, mknt)).ravel(order="F"))]])]
 
 
+def _copy_x_matrices_cases():
+    """The case of the copy of the stored X-matrices: the second of three
+    Bravais layers, with non-symmetric blocks of different sizes."""
+    rng = np.random.default_rng(800)
+    lev, lod, nbrav, ibrav = 4, 3, 3, 2
+    return [("copy_x_matrices_second", "the X-matrices of the second of three Bravais "
+             "layers, as the tensor loop of ref-calc.f takes them",
+             ["LOADX", f"{lev} {lod} {nbrav} {ibrav}",
+              *[line for size in (lev, lod) for line in
+                _complex_lines(_random_complex(rng, (size, size, nbrav)).ravel(order="F"))]])]
+
+
 def _exit_beam_index_cases():
     """The cases of the search for the current beam in the beam set."""
     psq = (0.5, -0.25)
@@ -1094,9 +1106,10 @@ def _outxist_cases():
 
 
 def _amplitude_cases():
-    """The cases of the routines of the layer copies, the top layer, the tensor amplitudes,
+    """The cases of the routines of the X-matrix and layer copies, the top layer, the tensor amplitudes,
     DECIDE, the intensities and the output beams."""
-    return [*_load_layer_cases(), *_top_cases(), *_propagate_cases(),
+    return [*_copy_x_matrices_cases(), *_load_layer_cases(),
+            *_top_cases(), *_propagate_cases(),
             *_final1_cases(), *_finalov_cases(), *_decide_cases(),
             *_rint_cases(),
             *_exit_beam_index_cases(), *_outxist_cases()]

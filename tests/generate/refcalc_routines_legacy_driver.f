@@ -8,7 +8,7 @@ C  (SUBRAS_BLAS with TLRTA_BLAS; DBLGAS_MOD; DBGT_MOD), the top layer
 C  (GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT, ADREF2T,
 C  MULTAMP_OPT), the waves of the tensor loop, the tensor amplitudes (FINAL1 with ZGE and ZTU;
 C  FINALOV), DECIDE, the intensities of RINT_SIMPLE, the beam search
-C  of OUTXIST, and the copies of the layer matrices and the search for
+C  of OUTXIST, and the copies of the X-matrices and layer matrices and the search for
 C  the current beam of ref-calc.f, on the inputs read from stdin and prints their results.
 C  Same protocol as tier1/refcalc_routines/driver.f90 (see there).
       MODULE LEGHLP
@@ -98,6 +98,8 @@ C  FMAT with the cutoff distance of ref-calc.f
       ELSE IF (NAME.EQ.'GHMAT' .OR. NAME.EQ.'TAUMAT' .OR.
      +         NAME.EQ.'RTINV') THEN
         CALL CPDRV(NAME)
+      ELSE IF (NAME.EQ.'LOADX') THEN
+        CALL LXDRV
       ELSE IF (NAME.EQ.'LOADL') THEN
         CALL LLDRV
       ELSE IF (NAME.EQ.'SUBRAS' .OR. NAME.EQ.'DBLGAS' .OR.
@@ -1288,6 +1290,34 @@ C  scratch files
       CALL WRR('AT', AT, N)
       CALL WRR('ATP', ATP, MPU)
       CALL WRC('XIST', XIST, MPU)
+      END
+
+      SUBROUTINE LXDRV
+C  The copies of the stored X-matrices as ref-calc.f makes them
+      IMPLICIT NONE
+      INTEGER MLEV, MLOD, NBRAV, IBRAV, ILEV, JLEV, ILOD, JLOD
+      COMPLEX, ALLOCATABLE :: XEVSTO(:,:,:), XODSTO(:,:,:)
+      COMPLEX, ALLOCATABLE :: XEVST(:,:), XODST(:,:)
+
+      READ(5,*) MLEV, MLOD, NBRAV, IBRAV
+      ALLOCATE(XEVSTO(MLEV,MLEV,NBRAV), XODSTO(MLOD,MLOD,NBRAV),
+     +         XEVST(MLEV,MLEV), XODST(MLOD,MLOD))
+      CALL RDC(XEVSTO, MLEV*MLEV*NBRAV)
+      CALL RDC(XODSTO, MLOD*MLOD*NBRAV)
+
+      DO ILEV = 1,MLEV
+        DO JLEV = 1,MLEV
+          XEVST(ILEV,JLEV) = XEVSTO(ILEV,JLEV,IBRAV)
+        ENDDO
+      ENDDO
+      DO ILOD = 1,MLOD
+        DO JLOD = 1,MLOD
+          XODST(ILOD,JLOD) = XODSTO(ILOD,JLOD,IBRAV)
+        ENDDO
+      ENDDO
+
+      CALL WRC('XEVST', XEVST, MLEV*MLEV)
+      CALL WRC('XODST', XODST, MLOD*MLOD)
       END
 
       SUBROUTINE LLDRV

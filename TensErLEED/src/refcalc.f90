@@ -59,7 +59,7 @@
   USE beam_selection, ONLY: select_beams, prepare_exit_beam, &
       exit_beam_index
   USE bravais_layer, ONLY: sublattice_equivalences, lattice_sums, &
-      bravais_layer_matrices, beams_ylm
+      bravais_layer_matrices, beams_ylm, copy_x_matrices
   USE composite_layer, ONLY: copy_subplane_positions, &
       composite_layer_matrices
 
@@ -299,8 +299,8 @@
 
 !  loop counters, output channel and sizes set in the driver
 
-  INTEGER I,IBEAM,IBS,IEL,IL,ILEV,ILOD,ILTYPE,IOUT,ISITE,ISTACK
-  INTEGER ISUB,J,JBEAM,JLEV,JLOD,LMN,LM2N
+  INTEGER I,IBEAM,IBS,IEL,IL,ILTYPE,IOUT,ISITE,ISTACK
+  INTEGER ISUB,J,JBEAM,LMN,LM2N
 
 !  variables used in energy loop
 
@@ -1095,16 +1095,8 @@
 !  store X-matrix separately
 
           IF ((NL.eq.1).or.(LAY.eq.1)) THEN
-            DO JLEV = 1,MLEV
-              DO ILEV = 1,MLEV
-                XEVSTO(ILEV,JLEV,LBRAV(ILTYPE)) = XEVST(ILEV,JLEV)
-              ENDDO
-            ENDDO
-            DO JLOD = 1,MLOD
-              DO ILOD = 1,MLOD
-                XODSTO(ILOD,JLOD,LBRAV(ILTYPE)) = XODST(ILOD,JLOD)
-              ENDDO
-            ENDDO
+            CALL copy_x_matrices(MLEV,MLOD,XEVST,XODST, &
+        XEVSTO(:,:,LBRAV(ILTYPE)),XODSTO(:,:,LBRAV(ILTYPE)))
           END IF
 
         ELSE  ! NSUB(ILTYPE) > 1, i.e., composite layer
@@ -1398,18 +1390,9 @@
 
           ISUB = 1
 
-          DO ILEV = 1,MLEV
-            DO JLEV = 1,MLEV
-              XEVST(ILEV,JLEV) = &
-        XEVSTO(ILEV,JLEV,LBRAV(LTYPE(ISTACK)))
-            ENDDO
-          ENDDO
-          DO ILOD = 1,MLOD
-            DO JLOD = 1,MLOD
-              XODST(ILOD,JLOD) = &
-        XODSTO(ILOD,JLOD,LBRAV(LTYPE(ISTACK)))
-            ENDDO
-          ENDDO
+          CALL copy_x_matrices(MLEV,MLOD, &
+        XEVSTO(:,:,LBRAV(LTYPE(ISTACK))), &
+        XODSTO(:,:,LBRAV(LTYPE(ISTACK))),XEVST,XODST)
 
           CALL bravais_layer_amplitudes(ALM,A0LM,APLUS,AMINUS,CYLM, &
         XODST,XEVST,IPLO,IPLE,LMAX,LMMAX,LOD,LEV,NT,LX, &

@@ -72,6 +72,8 @@
 !!   DECIDE:  name, nt0, ksq, ak2, ak3, rbr1(2), rbr2(2), ak2m, ak3m; one
 !!            call per NEXIT = 0..nt0; the results after every call.
 !!   RINT:    name, n mpu, e, vv, theta, fi, pq(2, n), wv(n), npuc(mpu).
+!!   LOADX:   name, lev lod nbrav ibrav, then the stored X-matrices
+!!            xevsto(lev, lev, nbrav) and xodsto(lod, lod, nbrav).
 !!   LOADL:   name, mnltype mknt nstack istack, ltype(nstack), then
 !!            repsto, trapsto, remsto, tramsto(mnltype, mknt, mknt).
 !!   BEAMIN:  name, nt, psq1, psq2, pq(2, nt).
@@ -88,7 +90,7 @@ program refcalc_routines_driver
   use beam_selection, only: select_beams, prepare_exit_beam, exit_beam_index
   use bravais_layer, only: sublattice_equivalences, lattice_sums, &
                            spherical_harmonics, bravais_layer_matrices, &
-                           beams_ylm
+                           beams_ylm, copy_x_matrices
   use composite_layer, only: sort_subplanes, interplanar_propagators, &
                              subplane_scattering, copy_subplane_positions, &
                              composite_layer_matrices
@@ -139,6 +141,8 @@ program refcalc_routines_driver
     call bravais_layer_case()
   case ('GHMAT', 'TAUMAT', 'RTINV')
     call composite_layer_case(trim(name))
+  case ('LOADX')
+    call copy_x_matrices_case()
   case ('LOADL')
     call load_layer_case()
   case ('SUBRAS', 'DBLGAS', 'DBGT')
@@ -1120,6 +1124,27 @@ contains
     call write_complex('RAPM', reshape(out(:, :, 3), [mknt**2]))
     call write_complex('TAMM', reshape(out(:, :, 4), [mknt**2]))
   end subroutine load_layer_case
+
+  !> The copy of the stored X-matrices of one Bravais layer.
+  subroutine copy_x_matrices_case()
+    integer :: lev, lod, nbrav, ibrav
+    complex(sp), allocatable :: xevsto(:, :, :), xodsto(:, :, :), buffer(:)
+    complex(sp), allocatable :: xevst(:, :), xodst(:, :)
+
+    read(5, *) lev, lod, nbrav, ibrav
+    allocate(xevsto(lev, lev, nbrav), xodsto(lod, lod, nbrav), &
+             xevst(lev, lev), xodst(lod, lod), buffer(lev * lev * nbrav))
+    call read_complexes(buffer)
+    xevsto = reshape(buffer, [lev, lev, nbrav])
+    deallocate(buffer)
+    allocate(buffer(lod * lod * nbrav))
+    call read_complexes(buffer)
+    xodsto = reshape(buffer, [lod, lod, nbrav])
+    call copy_x_matrices(lev, lod, xevsto(:, :, ibrav), xodsto(:, :, ibrav), &
+                         xevst, xodst)
+    call write_complex('XEVST', reshape(xevst, [lev**2]))
+    call write_complex('XODST', reshape(xodst, [lod**2]))
+  end subroutine copy_x_matrices_case
 
   !> The index of the exit beam in the beam set.
   subroutine exit_beam_index_case()

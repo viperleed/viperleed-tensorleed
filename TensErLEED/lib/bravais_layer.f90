@@ -17,7 +17,7 @@ module bravais_layer
   private
 
   public :: sublattice_equivalences, lattice_sums, spherical_harmonics
-  public :: bravais_layer_matrices, beams_ylm
+  public :: bravais_layer_matrices, beams_ylm, copy_x_matrices
 
   !> Small number to compare the phase factors of sublattice vectors
   !! (the legacy argument EPSD).
@@ -681,6 +681,21 @@ contains
       ta(jgps, jgps) = ta(jgps, jgps) + ru
     end do
   end subroutine bravais_layer_matrices
+
+  !> Copies the X-matrices of a Bravais layer, the blocks with even and with
+  !! odd l + m of bravais_layer_matrices, as ref-calc.f does to store them
+  !! per layer type for the tensors and to take them out again.
+  subroutine copy_x_matrices(lev, lod, xevst, xodst, xevst_copy, xodst_copy)
+    !> Number of (l, m) with even and with odd l + m.
+    integer, intent(in) :: lev, lod
+    !> The matrices.
+    complex(sp), intent(in) :: xevst(lev, lev), xodst(lod, lod)
+    !> Their copies.
+    complex(sp), intent(out) :: xevst_copy(lev, lev), xodst_copy(lod, lod)
+
+    xevst_copy = xevst
+    xodst_copy = xodst
+  end subroutine copy_x_matrices
 
   !> Reflection and transmission matrix elements of a Bravais-lattice layer
   !! for one incident beam, from the (1 - X)**(-1) Y T vector and the
