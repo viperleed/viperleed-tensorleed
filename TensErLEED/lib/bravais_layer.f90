@@ -8,7 +8,7 @@
 
 !> Setup and lattice sums of Bravais layers, and spherical harmonics.
 module bravais_layer
-  use constants, only: pi
+  use constants, only: kappa_offset, pi
   use kinds, only: sp
   use leed_output, only: stop_with_error
   use leed_types, only: lattice, energy_point
@@ -185,7 +185,7 @@ contains
 
     czero = cmplx(0.0_sp, 0.0_sp, sp)
     ci = cmplx(0.0_sp, 1.0_sp, sp)
-    kappa = cmplx(2.0_sp * e, -2.0_sp * vpi + 0.000001_sp, sp)
+    kappa = cmplx(2.0_sp * e, -2.0_sp * vpi + kappa_offset, sp)
     kappa = sqrt(kappa)
     ag = sqrt(ak(1) * ak(1) + ak(2) * ak(2))
 
@@ -460,7 +460,7 @@ contains
     complex(sp), parameter :: ru = cmplx(1.0_sp, 0.0_sp, sp)
 
     ya = cmplx(2.0_sp * point%energy, &
-               -2.0_sp * point%imaginary_potential + 0.000001_sp, sp)
+               -2.0_sp * point%imaginary_potential + kappa_offset, sp)
     ya = sqrt(ya)
     do ig = 1, n
       jg = ig + n_offset
@@ -468,7 +468,7 @@ contains
       bk3 = pq(2, jg) + point%k_parallel(2)
       c = bk2 * bk2 + bk3 * bk3
       xa(ig) = cmplx(2.0_sp * point%energy - c, &
-                     -2.0_sp * point%imaginary_potential + 0.000001_sp, sp)
+                     -2.0_sp * point%imaginary_potential + kappa_offset, sp)
       xa(ig) = sqrt(xa(ig))
       b = 0.0_sp
       cf = ru
@@ -584,7 +584,7 @@ contains
     ! perpendicular wave-vector component of each beam
     call beams_ylm(cylm, amult, pq, nt, n, n_offset, point, lmax, lmmax, ylm)
     ya = cmplx(2.0_sp * point%energy, &
-               -2.0_sp * point%imaginary_potential + 0.000001_sp, sp)
+               -2.0_sp * point%imaginary_potential + kappa_offset, sp)
     ya = sqrt(ya)
     do ig = 1, n
       ! Prefactor for reflection and transmission matrix elements

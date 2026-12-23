@@ -9,6 +9,7 @@
 !> Reflection and transmission matrices of stacks of layers, in the plane-wave
 !! representation of the beams.
 module layer_stacking
+  use constants, only: kappa_offset
   use kinds, only: sp
   use leed_types, only: control, energy_point
   implicit none
@@ -487,7 +488,7 @@ contains
       bk2 = point%k_parallel(1) + pq(1, i)
       bk3 = point%k_parallel(2) + pq(2, i)
       xx = cmplx(ak - bk2 * bk2 - bk3 * bk3, &
-                 -2.0_sp * point%imaginary_potential + 0.000001_sp, kind=sp)
+                 -2.0_sp * point%imaginary_potential + kappa_offset, kind=sp)
       ! Phase shift due to perpendicular propagation
       xx = sqrt(xx) * vector(1)
       ! Phase shift due to parallel propagation

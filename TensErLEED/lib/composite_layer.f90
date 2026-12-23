@@ -11,7 +11,7 @@
 !! multiple scattering within them; the reflection and transmission matrices
 !! of the layer.
 module composite_layer
-  use constants, only: pi
+  use constants, only: kappa_offset, pi
   use bravais_layer, only: beams_ylm
   use kinds, only: sp, dp
   use leed_types, only: lattice, energy_point
@@ -234,7 +234,7 @@ contains
       rxr2(1) = -lat%substrate_vector(2, 1) * atv
       rxr2(2) = lat%substrate_vector(1, 1) * atv
     end if
-    k0 = sqrt(cmplx(2.0_sp * e, -2.0_sp * vpi + 0.000001_sp, sp))
+    k0 = sqrt(cmplx(2.0_sp * e, -2.0_sp * vpi + kappa_offset, sp))
     cfac = -16.0_sp * pi * pi * ci / tv
     nlylm = nlay2 * lmmax
 
@@ -326,7 +326,7 @@ contains
             gk2 = gkx * gkx + gky * gky
 
             ! Test for the cutoff
-            kprg = sqrt(cmplx(2.0_sp * e - gk2, -2.0_sp * vpi + 0.000001_sp, sp))
+            kprg = sqrt(cmplx(2.0_sp * e - gk2, -2.0_sp * vpi + kappa_offset, sp))
             akp2 = aimag(kprg)
             if (akp2 > tsts) cycle quadrants
             nog = 1
@@ -467,7 +467,7 @@ contains
     lmax = lm - 1
     ak = -0.5_sp / sqrt(cmplx(2.0_sp * point%energy, &
                               -2.0_sp * point%imaginary_potential &
-                              + 0.000001_sp, sp))
+                              + kappa_offset, sp))
     flm = cz
     bk2 = pq(1)
     bk3 = pq(2)
@@ -1280,7 +1280,7 @@ contains
       bk2 = pq(1, jg) + ak2
       bk3 = pq(2, jg) + ak3
       c = bk2 * bk2 + bk3 * bk3
-      xa = cmplx(2.0_sp * e - c, -2.0_sp * vpi + 0.000001_sp, sp)
+      xa = cmplx(2.0_sp * e - c, -2.0_sp * vpi + kappa_offset, sp)
       xa = sqrt(xa)
       rg_perp(ig) = exp(ci * xa * (poss(nlay, 1) - poss(1, 1)))
       do i = 1, nlay

@@ -12,6 +12,7 @@
 !! and the spherical-wave amplitudes
 !! incident on the atoms of a layer.
 module surface_amplitudes
+  use constants, only: kappa_offset
   use kinds, only: sp
   use layer_stacking, only: plane_wave_propagators
   use leed_types, only: energy_point
@@ -509,7 +510,7 @@ contains
 
     ak = -0.5_sp / sqrt(cmplx(2.0_sp * point%energy, &
                               -2.0_sp * point%imaginary_potential &
-                              + 0.000001_sp, kind=sp))
+                              + kappa_offset, kind=sp))
 
     in = (nlayer - 1) * lmmax
     k = 0

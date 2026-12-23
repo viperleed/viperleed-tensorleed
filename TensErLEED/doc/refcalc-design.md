@@ -98,7 +98,7 @@ Makefile in dependency order (modules first).
 | File | Module | Contents | Stage |
 |---|---|---|---|
 | `lib/kinds.f90` | `kinds` | kind parameters `sp`, `dp` | 1 |
-| `lib/constants.f90` | `constants` | physical and numerical constants: `bohr`, `hartree`, `memach` (the `PARAMETER`s of `src/GLOBAL`), `pi` (the legacy single-precision literal) | 3 |
+| `lib/constants.f90` | `constants` | physical and numerical constants: `bohr`, `hartree`, `memach` (the `PARAMETER`s of `src/GLOBAL`), `pi` (the legacy single-precision literal), `kappa_offset` (the legacy literal added to `-2*VPI` under the square roots) | 3 |
 | `lib/leed_types.f90` | `leed_types` | derived types replacing the COMMON blocks and the `PARAM` sizes (section 4) | created 2, extended by each later stage |
 | `lib/leed_input.f90` | `leed_input` | reader: parses the input on stdin into `leed_types` | 2 |
 | `lib/leed_output.f90` | `leed_output` | writer: stdout log, `fd.out`, `amp.out`, tensor files | created 2 (input echo), files 7, done |
