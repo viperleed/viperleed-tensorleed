@@ -57,7 +57,7 @@
       atomic_tmatrix, &
       accumulate_atomic_tmatrix, inner_potential_ev
   USE beam_selection, ONLY: select_beams, prepare_exit_beam, &
-      exit_beam_index
+      exit_beam_index, correct_beam_limit, parallel_momenta
   USE bravais_layer, ONLY: sublattice_equivalences, lattice_sums, &
       bravais_layer_matrices, beams_ylm, copy_x_matrices
   USE composite_layer, ONLY: copy_subplane_positions, &
@@ -308,7 +308,6 @@
 !  DCUTS,DCUTO: limiting radii for lattice sums in lattice_sums -
 !               DCUTS, DCUTO identical here.
 !  KSQ : total squared momentum of beams outside the crystal
-!  AK   : lateral momentum of incident beam
 !  AK2,AK3: x and y momentum of incident beam
 !  PSQ  : lateral momentum of Tensor LEED beams relative to
 !         incident beam (0,0)
@@ -317,7 +316,7 @@
 
   REAL E,EEV
   REAL DCUTS,DCUTO
-  REAL KSQ,AK,AK2,AK3
+  REAL KSQ,AK2,AK3
   REAL PSQ,AK2M,AK3M
   DIMENSION PSQ(2,MNT0),AK2M(MNT0),AK3M(MNT0)
 
@@ -771,12 +770,7 @@
 
 !  correct beam selection criterion TST (formerly done in READIN)
 
-  IF ((TSLAB.eq.1).and.(NSTACK.eq.1)) THEN
-    TST = 0.
-  ELSE
-    TST=ALOG(TST)/(AMIN1(ASB(1),ASA(1)))
-    TST=TST*TST
-  END IF
+  CALL correct_beam_limit(TSLAB,NSTACK,ASA(1),ASB(1),TST)
 
 !  temperatures no longer used but carried through the code,
 !  thus set to default 100 - note they must be equal and not 0
@@ -864,27 +858,11 @@
     DCUTS =  - 5.0 * SQRT(2.0*E)/(AMIN1(VPI, - 0.05))
     DCUTO =  - 5.0 * SQRT(2.0*E)/(AMIN1(VPI, - 0.05))
 
-!  compute components of incident vector parallel to surface
+!  compute components of incident vector and of the Tensor LEED output
+!  beams parallel to surface
 
-    KSQ = 2.0*(E-VV)
-    AK  = SQRT(KSQ) * SIN(THETA)
-    AK2 = AK * COS(FI)
-    AK3 = AK * SIN(FI)
-
-!  compute components of Tensor LEED output beams parallel to
-!  surface
-
-    DO IBEAM = 1,NT0
-
-      DO I = 1,2
-        PSQ(I,IBEAM) = SPQF(1,NPU(IBEAM)) * RAR1(I) + &
-        SPQF(2,NPU(IBEAM)) * RAR2(I)
-      ENDDO
-
-      AK2M(IBEAM) = - (AK2 + PSQ(1,IBEAM))
-      AK3M(IBEAM) = - (AK3 + PSQ(2,IBEAM))
-
-    ENDDO
+    CALL parallel_momenta(E,VV,THETA,FI,RAR1,RAR2,NT0,NPU,SPQF, &
+        KSQ,AK2,AK3,PSQ,AK2M,AK3M)
 
 !*************************************************************
 !  Calculate atomic t-matrices for each site type

@@ -1106,6 +1106,40 @@ def _inner_potential_cases():
         ]
 
 
+def _beam_limit_cases():
+    """The case of the correction of TST: without bulk calculation with one
+    layer and with more, and with bulk calculation, with either spacing the
+    smaller one."""
+    calls = [(1, 1, 0.001, 3.0, 2.0), (1, 3, 0.001, 3.0, 2.0), (0, 1, 0.001, 3.0, 2.0),
+             (0, 1, 0.002, 1.7, 2.6), (0, 3, 0.0005, 3.85, 3.7)]
+    stdin = ["BEAMLIM", str(len(calls))]
+    for tslab, nstack, *reals in calls:
+        stdin += [f"{tslab} {nstack}", *[_hex(_F32(x)) for x in reals]]
+    return [("beam_limit", "TST without a bulk calculation for one and three layers, and "
+             "with one, the bulk or the minimum spacing the smaller", stdin)]
+
+
+def _parallel_momenta_cases():
+    """The cases of the parallel momenta: normal and oblique incidence, with
+    output beams that are a subset of the beam list, in another order."""
+    spqf = [(0, 0), (1, 0), (0, 1), (-1, -1), (0.5, 0.5), (2, -1)]
+    npu = [6, 1, 4, 5]
+    rar1, rar2 = (1.2345, 0.0), (-0.617, 1.0693)
+
+    def stdin(theta, fi):
+        return ["PARMOM", f"{len(npu)} {len(spqf)}",
+                *[_hex(x) for x in (_crystal_energy(137.0), -_F32(_INNER_EV) / _HARTREE,
+                                    _F32(theta), _F32(fi), *map(_F32, (*rar1, *rar2)))],
+                *[_hex(_F32(x)) for beam in spqf for x in beam], " ".join(map(str, npu))]
+
+    return [
+        ("parallel_momenta_normal", "normal incidence, output beams not in list order",
+         stdin(0.0, 0.0)),
+        ("parallel_momenta_oblique", "oblique incidence, output beams not in list order",
+         stdin(0.3, 1.1)),
+        ]
+
+
 def _outxist_cases():
     """The case of the beam search of OUTXIST: output beams found once, found
     twice (the last one counts), not in the beam set (zero), and within and
@@ -1126,11 +1160,13 @@ def _outxist_cases():
 
 def _amplitude_cases():
     """The cases of the routines of the X-matrix and layer copies, the top layer, the tensor amplitudes,
-    DECIDE, the inner potential, the intensities and the output beams."""
+    DECIDE, the inner potential, the beam limit,
+    the parallel momenta, the intensities and the output beams."""
     return [*_copy_x_matrices_cases(), *_load_layer_cases(),
             *_top_cases(), *_propagate_cases(),
             *_final1_cases(), *_finalov_cases(), *_decide_cases(),
             *_rint_cases(), *_inner_potential_cases(),
+            *_beam_limit_cases(), *_parallel_momenta_cases(),
             *_exit_beam_index_cases(), *_outxist_cases()]
 
 

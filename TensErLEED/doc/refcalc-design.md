@@ -88,8 +88,9 @@ field onto a layer with tensor output), the intensities
 (part of `OUTXIST`), and the tensor amplitudes
 `bravais_layer_amplitudes` (`FINAL1`, with `ZGE` and `ZTU` as private
 helpers) and `sublayer_amplitudes` (`FINALOV`). `beam_selection` gains
-`prepare_exit_beam` (`DECIDE`) and `exit_beam_index` (the search of the
-current beam in the beam set), and `leed_output` the writers of
+`prepare_exit_beam` (`DECIDE`), `exit_beam_index` (the search of the
+current beam in the beam set), and the driver's `correct_beam_limit` (of
+`TST`) and `parallel_momenta` (of the incident and output beams), and `leed_output` the writers of
 `fd.out`, `amp.out` and the tensor files. The routine tests cover the
 computing routines, and `lib/lib.tleed.f` holds no routine that `ref-calc`
 calls.
@@ -108,7 +109,7 @@ Makefile in dependency order (modules first).
 | `lib/leed_output.f90` | `leed_output` | writer: stdout log, `fd.out`, `amp.out`, tensor files | created 2 (input echo), files 7, done |
 | `lib/angular_coefficients.f90` | `angular_coefficients` | Clebsch-Gordan/Gaunt coefficients, factorials, index tables | 3 |
 | `lib/atomic_scattering.f90` | `atomic_scattering` | phase shifts to temperature-dependent atomic t-matrices; real part of the inner potential | 3 (`CPPP`), 4, done |
-| `lib/beam_selection.f90` | `beam_selection` | beams in use at an energy; exit-beam bookkeeping of the tensor loop | 4, done (`select_beams`), 7, done (`prepare_exit_beam`) |
+| `lib/beam_selection.f90` | `beam_selection` | beams in use at an energy; exit-beam bookkeeping of the tensor loop | 4, done (`select_beams`), 7, done (`prepare_exit_beam`); `correct_beam_limit`, `parallel_momenta` |
 | `lib/bravais_layer.f90` | `bravais_layer` | lattice sums and reflection/transmission of Bravais layers | 3 (`SLIND`), 4, done |
 | `lib/composite_layer.f90` | `composite_layer` | Beeby inversion for composite layers, interlayer propagators, tensor storage | 5, done |
 | `lib/layer_stacking.f90` | `layer_stacking` | layer doubling for the bulk, stacking of the layers above it | 6, done |

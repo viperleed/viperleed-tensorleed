@@ -18,8 +18,76 @@ module beam_selection
   private
 
   public :: select_beams, prepare_exit_beam, exit_beam_index
+  public :: correct_beam_limit, parallel_momenta
 
 contains
+
+  !> Turns the convergence criterion of the input into the limit tst of
+  !! select_beams, which includes the smallest interlayer spacing: the square
+  !! of log(tst) over the smaller of the two spacings. A single layer without
+  !! a bulk calculation has no interlayer spacing and gets the limit zero.
+  subroutine correct_beam_limit(bulk_slab, n_stack, bulk_spacing, &
+                                min_spacing, tst)
+    !> 1 if no bulk calculation is made (TSLAB).
+    integer, intent(in) :: bulk_slab
+    !> Number of layers of the stacking.
+    integer, intent(in) :: n_stack
+    !> Normal components of the interlayer vector of the bulk and of the
+    !! smallest interlayer distance (ASA(1), ASB(1)).
+    real(sp), intent(in) :: bulk_spacing, min_spacing
+    !> Criterion of the input on entry, limit for the beams on return.
+    real(sp), intent(inout) :: tst
+
+    if (bulk_slab == 1 .and. n_stack == 1) then
+      tst = 0.0_sp
+    else
+      tst = log(tst) / (min(min_spacing, bulk_spacing))
+      tst = tst * tst
+    end if
+  end subroutine correct_beam_limit
+
+  !> Momenta parallel to the surface of the incident beam and of the output
+  !! beams at an energy.
+  subroutine parallel_momenta(e, vv, theta, fi, rar1, rar2, nt0, npu, spqf, &
+                              k_squared, ak2, ak3, psq, ak2m, ak3m)
+    !> Energy in the crystal and real inner potential in Hartree.
+    real(sp), intent(in) :: e, vv
+    !> Polar and azimuthal angle of incidence in radian.
+    real(sp), intent(in) :: theta, fi
+    !> Reciprocal vectors of the substrate unit mesh.
+    real(sp), intent(in) :: rar1(2), rar2(2)
+    !> Number of output beams.
+    integer, intent(in) :: nt0
+    !> Positions of the output beams in the beam list.
+    integer, intent(in) :: npu(nt0)
+    !> The beam list in units of the substrate reciprocal vectors, (2, :).
+    real(sp), intent(in) :: spqf(:, :)
+    !> Square of the momentum of a beam in vacuum.
+    real(sp), intent(out) :: k_squared
+    !> Components of the parallel momentum of the incident beam.
+    real(sp), intent(out) :: ak2, ak3
+    !> Parallel momentum of the output beams relative to the incident one.
+    real(sp), intent(out) :: psq(2, nt0)
+    !> Parallel momentum of the reversed output beams.
+    real(sp), intent(out) :: ak2m(nt0), ak3m(nt0)
+
+    real(sp) :: ak
+    integer :: ibeam, i
+
+    k_squared = 2.0_sp * (e - vv)
+    ak = sqrt(k_squared) * sin(theta)
+    ak2 = ak * cos(fi)
+    ak3 = ak * sin(fi)
+
+    do ibeam = 1, nt0
+      do i = 1, 2
+        psq(i, ibeam) = spqf(1, npu(ibeam)) * rar1(i) + &
+                        spqf(2, npu(ibeam)) * rar2(i)
+      end do
+      ak2m(ibeam) = -(ak2 + psq(1, ibeam))
+      ak3m(ibeam) = -(ak3 + psq(2, ibeam))
+    end do
+  end subroutine parallel_momenta
 
   !> Selects the beams of the input beam list that are needed at the current
   !! energy (legacy BEAMS).

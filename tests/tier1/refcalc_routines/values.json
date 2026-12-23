@@ -67264,6 +67264,204 @@
    }
   },
   {
+   "id": "beam_limit",
+   "covers": "TST without a bulk calculation for one and three layers, and with one, the bulk or the minimum spacing the smaller",
+   "stdin": [
+    "BEAMLIM",
+    "5",
+    "1 1",
+    "3a83126f",
+    "40400000",
+    "40000000",
+    "1 3",
+    "3a83126f",
+    "40400000",
+    "40000000",
+    "0 1",
+    "3a83126f",
+    "40400000",
+    "40000000",
+    "0 1",
+    "3b03126f",
+    "3fd9999a",
+    "40266666",
+    "0 3",
+    "3a03126f",
+    "40766666",
+    "406ccccd"
+   ],
+   "expected": {
+    "TST": {
+     "kind": "r4",
+     "n": 5,
+     "sha256": "c0404524c3ef6a55ac2d6d28eebaff2090bfd66b8ecb8ed88c919400de063e3e",
+     "head": [
+      "00000000",
+      "413ede4b",
+      "413ede4b",
+      "4155d216",
+      "40870b63"
+     ]
+    }
+   }
+  },
+  {
+   "id": "parallel_momenta_normal",
+   "covers": "normal incidence, output beams not in list order",
+   "stdin": [
+    "PARMOM",
+    "4 6",
+    "40acde67",
+    "bebc280e",
+    "00000000",
+    "00000000",
+    "3f9e0419",
+    "00000000",
+    "bf1df3b6",
+    "3f88ded3",
+    "00000000",
+    "00000000",
+    "3f800000",
+    "00000000",
+    "00000000",
+    "3f800000",
+    "bf800000",
+    "bf800000",
+    "3f000000",
+    "3f000000",
+    "40000000",
+    "bf800000",
+    "6 1 4 5"
+   ],
+   "expected": {
+    "KAK": {
+     "kind": "r4",
+     "n": 3,
+     "sha256": "89e17bc32a3fdeaf0331aeef810e0d173b8e1e47a32ba05ece8afd867f304d1e",
+     "head": [
+      "4138a0e8",
+      "00000000",
+      "00000000"
+     ]
+    },
+    "PSQ": {
+     "kind": "r4",
+     "n": 8,
+     "sha256": "7a4a919405d31199c22f049746871eda8d79695d716b2427cfae30dd99f8ad1b",
+     "head": [
+      "40458106",
+      "bf88ded3",
+      "00000000",
+      "00000000",
+      "bf1e147c",
+      "bf88ded3",
+      "3e9e147c",
+      "3f08ded3"
+     ]
+    },
+    "AK2M": {
+     "kind": "r4",
+     "n": 4,
+     "sha256": "a78a8d06e34a60049fd8a29d5bc502923d6bd9009a45d4564d05e2906e200a78",
+     "head": [
+      "c0458106",
+      "80000000",
+      "3f1e147c",
+      "be9e147c"
+     ]
+    },
+    "AK3M": {
+     "kind": "r4",
+     "n": 4,
+     "sha256": "2d502d89e3fe5b8d64e8e29c541d94d9dabb07b5ec943e876ced4cd238eedf31",
+     "head": [
+      "3f88ded3",
+      "80000000",
+      "3f88ded3",
+      "bf08ded3"
+     ]
+    }
+   }
+  },
+  {
+   "id": "parallel_momenta_oblique",
+   "covers": "oblique incidence, output beams not in list order",
+   "stdin": [
+    "PARMOM",
+    "4 6",
+    "40acde67",
+    "bebc280e",
+    "3e99999a",
+    "3f8ccccd",
+    "3f9e0419",
+    "00000000",
+    "bf1df3b6",
+    "3f88ded3",
+    "00000000",
+    "00000000",
+    "3f800000",
+    "00000000",
+    "00000000",
+    "3f800000",
+    "bf800000",
+    "bf800000",
+    "3f000000",
+    "3f000000",
+    "40000000",
+    "bf800000",
+    "6 1 4 5"
+   ],
+   "expected": {
+    "KAK": {
+     "kind": "r4",
+     "n": 3,
+     "sha256": "f4459714e1b6db15c6b7149518714cf9ec06357d5408d89fe7b76e8dcb45880d",
+     "head": [
+      "4138a0e8",
+      "3ee923b6",
+      "3f650815"
+     ]
+    },
+    "PSQ": {
+     "kind": "r4",
+     "n": 8,
+     "sha256": "7a4a919405d31199c22f049746871eda8d79695d716b2427cfae30dd99f8ad1b",
+     "head": [
+      "40458106",
+      "bf88ded3",
+      "00000000",
+      "00000000",
+      "bf1e147c",
+      "bf88ded3",
+      "3e9e147c",
+      "3f08ded3"
+     ]
+    },
+    "AK2M": {
+     "kind": "r4",
+     "n": 4,
+     "sha256": "a6bceb9204dcdaf198f8948cf3b9950af3a476660a01f3e6ac8bc832882f078d",
+     "head": [
+      "c062a57d",
+      "bee923b6",
+      "3e260a84",
+      "bf439c19"
+     ]
+    },
+    "AK3M": {
+     "kind": "r4",
+     "n": 4,
+     "sha256": "a8aff9e365342e3a391ec4dadf18a7aaa82e7bfd48de599a7e19407b6bb4177a",
+     "head": [
+      "3e32d644",
+      "bf650815",
+      "3e32d644",
+      "bfb6f374"
+     ]
+    }
+   }
+  },
+  {
    "id": "beamin_first_within_tolerance",
    "covers": "the current beam among beams 2e-5 off in one component, then 5e-6 off and exact: the first within 1e-5",
    "stdin": [

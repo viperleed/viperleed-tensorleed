@@ -78,6 +78,9 @@
 !!            repsto, trapsto, remsto, tramsto(mnltype, mknt, mknt).
 !!   BEAMIN:  name, nt, psq1, psq2, pq(2, nt).
 !!   VINNER:  name, ne, em, c(8), work function, eev(ne).
+!!   BEAMLIM: name, n, then per call: tslab nstack, tst, asa1, asb1.
+!!   PARMOM:  name, nt0 knt, e, vv, theta, fi, rar1(2), rar2(2),
+!!            spqf(2, knt), npu(nt0).
 !!   OUTXIST: name, nt nt0 nspq l1, e, pqf(2, nt), spqf(2, nspq), npu(nt0),
 !!            xi(nt), caf(l1).
 !! generate/refcalc_routines_legacy_driver.f is the same driver for the
@@ -89,7 +92,8 @@ program refcalc_routines_driver
   use atomic_scattering, only: legendre_product_integrals, atomic_tmatrix, &
                                accumulate_atomic_tmatrix, &
                                inner_potential_ev
-  use beam_selection, only: select_beams, prepare_exit_beam, exit_beam_index
+  use beam_selection, only: select_beams, prepare_exit_beam, exit_beam_index, &
+                            correct_beam_limit, parallel_momenta
   use bravais_layer, only: sublattice_equivalences, lattice_sums, &
                            spherical_harmonics, bravais_layer_matrices, &
                            beams_ylm, copy_x_matrices
@@ -163,6 +167,10 @@ program refcalc_routines_driver
     call exit_beam_case()
   case ('VINNER')
     call inner_potential_case()
+  case ('BEAMLIM')
+    call beam_limit_case()
+  case ('PARMOM')
+    call parallel_momenta_case()
   case ('BEAMIN')
     call exit_beam_index_case()
   case ('RINT')
@@ -1168,6 +1176,49 @@ contains
     end do
     call write_real('VV', vv)
   end subroutine inner_potential_case
+
+  !> The corrected beam criterion for several stackings.
+  subroutine beam_limit_case()
+    integer :: n, i, tslab, nstack
+    real(sp) :: asa1, asb1
+    real(sp), allocatable :: tst(:)
+
+    read(5, *) n
+    allocate(tst(n))
+    do i = 1, n
+      read(5, *) tslab, nstack
+      tst(i) = read_real()
+      asa1 = read_real()
+      asb1 = read_real()
+      call correct_beam_limit(tslab, nstack, asa1, asb1, tst(i))
+    end do
+    call write_real('TST', tst)
+  end subroutine beam_limit_case
+
+  !> The parallel momenta of the incident and the output beams.
+  subroutine parallel_momenta_case()
+    integer :: nt0, knt
+    real(sp) :: e, vv, theta, fi, ksq, ak2, ak3, rar1(2), rar2(2)
+    integer, allocatable :: npu(:)
+    real(sp), allocatable :: spqf(:, :), psq(:, :), ak2m(:), ak3m(:)
+
+    read(5, *) nt0, knt
+    e = read_real()
+    vv = read_real()
+    theta = read_real()
+    fi = read_real()
+    call read_reals(rar1)
+    call read_reals(rar2)
+    allocate(npu(nt0), spqf(2, knt), psq(2, nt0), ak2m(nt0), ak3m(nt0))
+    call read_array(spqf)
+    read(5, *) npu
+    call parallel_momenta(e, vv, theta, fi, rar1, rar2, nt0, npu, spqf, ksq, &
+                          ak2, ak3, psq, ak2m, ak3m)
+    call write_real('KAK', [ksq, ak2, ak3])
+    call write_real('PSQ', reshape(psq, [2 * nt0]))
+    call write_real('AK2M', ak2m)
+    call write_real('AK3M', ak3m)
+  end subroutine parallel_momenta_case
 
   !> The index of the exit beam in the beam set.
   subroutine exit_beam_index_case()

@@ -9,7 +9,8 @@ C  (GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT, ADREF2T,
 C  MULTAMP_OPT), the waves of the tensor loop, the tensor amplitudes (FINAL1 with ZGE and ZTU;
 C  FINALOV), DECIDE, the intensities of RINT_SIMPLE, the beam search
 C  of OUTXIST, and the copies of the X-matrices and layer matrices and the search for
-C  the current beam and the inner potential of ref-calc.f, on the inputs read from stdin and prints their results.
+C  the current beam, the inner potential, the correction of TST and the
+C  parallel momenta of ref-calc.f, on the inputs read from stdin and prints their results.
 C  Same protocol as tier1/refcalc_routines/driver.f90 (see there).
       MODULE LEGHLP
       IMPLICIT NONE
@@ -119,6 +120,10 @@ C  FMAT with the cutoff distance of ref-calc.f
         CALL DCDRV
       ELSE IF (NAME.EQ.'VINNER') THEN
         CALL VIDRV
+      ELSE IF (NAME.EQ.'BEAMLIM') THEN
+        CALL BLDRV
+      ELSE IF (NAME.EQ.'PARMOM') THEN
+        CALL PMDRV
       ELSE IF (NAME.EQ.'BEAMIN') THEN
         CALL BIDRV
       ELSE IF (NAME.EQ.'RINT') THEN
@@ -1402,6 +1407,80 @@ C  it (EM not negative)
       ENDDO
 
       CALL WRR('VV', VVOUT, NE)
+      END
+
+      SUBROUTINE BLDRV
+C  The correction of the beam criterion TST as ref-calc.f makes it, for
+C  several stackings
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER N, I, TSLAB, NSTACK
+      REAL TST, ASA(3), ASB(3)
+      REAL, ALLOCATABLE :: OUT(:)
+
+      READ(5,*) N
+      ALLOCATE(OUT(N))
+      DO I = 1, N
+      READ(5,*) TSLAB, NSTACK
+      TST = RDR1()
+      ASA(1) = RDR1()
+      ASB(1) = RDR1()
+
+      IF ((TSLAB.eq.1).and.(NSTACK.eq.1)) THEN
+        TST = 0.
+      ELSE
+        TST=ALOG(TST)/(AMIN1(ASB(1),ASA(1)))
+        TST=TST*TST
+      END IF
+
+      OUT(I) = TST
+      ENDDO
+
+      CALL WRR('TST', OUT, N)
+      END
+
+      SUBROUTINE PMDRV
+C  The momenta of the incident and the output beams parallel to the
+C  surface as ref-calc.f computes them
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER NT0, KNT, IBEAM, I
+      REAL E, VV, THETA, FI, KSQ, AK, AK2, AK3, RAR1(2), RAR2(2)
+      INTEGER, ALLOCATABLE :: NPU(:)
+      REAL, ALLOCATABLE :: SPQF(:,:), PSQ(:,:), AK2M(:), AK3M(:)
+
+      READ(5,*) NT0, KNT
+      E = RDR1()
+      VV = RDR1()
+      THETA = RDR1()
+      FI = RDR1()
+      CALL RDR(RAR1, 2)
+      CALL RDR(RAR2, 2)
+      ALLOCATE(NPU(NT0), SPQF(2,KNT), PSQ(2,NT0), AK2M(NT0), AK3M(NT0))
+      CALL RDR(SPQF, 2*KNT)
+      READ(5,*) NPU
+
+      KSQ = 2.0*(E-VV)
+      AK  = SQRT(KSQ) * SIN(THETA)
+      AK2 = AK * COS(FI)
+      AK3 = AK * SIN(FI)
+
+      DO IBEAM = 1,NT0
+
+        DO I = 1,2
+          PSQ(I,IBEAM) = SPQF(1,NPU(IBEAM)) * RAR1(I) +
+     +                   SPQF(2,NPU(IBEAM)) * RAR2(I)
+        ENDDO
+
+        AK2M(IBEAM) = - (AK2 + PSQ(1,IBEAM))
+        AK3M(IBEAM) = - (AK3 + PSQ(2,IBEAM))
+
+      ENDDO
+
+      CALL WRR('KAK', (/KSQ, AK2, AK3/), 3)
+      CALL WRR('PSQ', PSQ, 2*NT0)
+      CALL WRR('AK2M', AK2M, NT0)
+      CALL WRR('AK3M', AK3M, NT0)
       END
 
       SUBROUTINE BIDRV
