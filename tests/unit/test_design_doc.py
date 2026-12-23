@@ -1,9 +1,10 @@
-"""The ref-calc design document covers every legacy routine and COMMON block.
+"""The ref-calc design document covers every legacy routine.
 
 TensErLEED/doc/refcalc-design.md maps each program unit (PROGRAM, SUBROUTINE,
-FUNCTION, ENTRY) and each COMMON block of src/ref-calc.f and lib/lib.tleed.f
-to its place in the free-form port. These tests take the names from the
-Fortran sources, so a routine or block the document does not mention fails.
+FUNCTION, ENTRY) of src/ref-calc.f and lib/lib.tleed.f to its place in the
+free-form port. These tests take the names from the Fortran sources, so a
+routine the document does not mention fails. The sources declare no COMMON
+block.
 """
 
 __authors__ = (
@@ -58,9 +59,8 @@ def fixture_design_doc(tl_root):
 
 
 def test_legacy_names_found(tl_root):
-    """The source scan finds the main program, subroutines and blank COMMON."""
+    """The source scan finds the main program and subroutines."""
     assert {"LEED", "CPPP", "TSCATF"} <= set(_routine_names(tl_root))
-    assert {"blank COMMON", "/SL/"} <= set(_common_names(tl_root))
 
 
 def test_every_routine_in_design_doc(tl_root, design_doc):
@@ -70,7 +70,6 @@ def test_every_routine_in_design_doc(tl_root, design_doc):
     assert not missing, f"{DESIGN_DOC} does not mention {missing}"
 
 
-def test_every_common_block_in_design_doc(tl_root, design_doc):
-    """Every COMMON block of ref-calc.f and lib.tleed.f appears in the document."""
-    missing = [name for name in _common_names(tl_root) if name not in design_doc]
-    assert not missing, f"{DESIGN_DOC} does not mention {missing}"
+def test_no_common_block(tl_root):
+    """ref-calc.f and lib.tleed.f declare no COMMON block."""
+    assert not _common_names(tl_root)

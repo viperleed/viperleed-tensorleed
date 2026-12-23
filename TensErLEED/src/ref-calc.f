@@ -94,12 +94,14 @@ C        Clebsch-Gordan coefficients are known to the program
 C        must only be changed if data statements for NCA,NLMS
 C        are to be enlarged
 
+      INTEGER MNDIM
       PARAMETER (MNDIM = 18)
 
 C  set derived parameters
 
+      INTEGER MNFAC,MN,MNN1,MNN2,MNN3,MKLM,MLEV,MLEV2,MLOD
       PARAMETER (MNFAC = 4*MLMAX + 3)
-      PARAMETER (MN = 2*MLMAX+1, MNN = MN*MN) !Huge
+      PARAMETER (MN = 2*MLMAX+1) !Huge
       PARAMETER (MNN1=MN,MNN2=MLMAX1,MNN3=MLMAX1)
       PARAMETER (MKLM = MN*(MN+1)/2) !Huge
       PARAMETER (MLEV = MLMAX1*(MLMAX1+1)/2)
@@ -127,7 +129,6 @@ C  ARB1,ARB2: 2D real-space lattice vectors of superlattice unit mesh
 C  RBR1,RBR2: 2D reciprocal lattice vectors of superlattice unit mesh
 C  ASB  : convergence criterion - should be set .le. the smallest interlayer
 C         distance for which layer doubling is used (enters into TST)
-C  FR   : obsolete
 C  ASE  : distance between first layer coordinate and onset of inner potential
 C  V,VL,JJS : variables for sublattice_equivalences
 C  KNB  : number of beams in each beam set
@@ -152,18 +153,15 @@ C  VPI,VPIS,VPIO : imaginary part of inner potential (damping)
 C  EI,EF,DE: initial, final energy and step width for computation
 C  EM,C1,C2,C3,C4,C5,C6,C7,C8: Parameters of the phaseshift program
 C                              for calculation of the inner potential VV.
-C  PSFMT: Parameter indicating the format of the phaseshift file
 
   ! AMI note: variables SSi and SOi removed in v1.71
       CHARACTER*80 TITLE
-      REAL TVA,TVB
-      REAL ARA1,ARA2,RAR1,RAR2
-      DIMENSION ARA1(2),ARA2(2),RAR1(2),RAR2(2)
-      REAL ARB1,ARB2,RBR1,RBR2
-      DIMENSION ARB1(2),ARB2(2),RBR1(2),RBR2(2)
+      REAL TVA,TVB,TV
+      REAL RAR1,RAR2
+      DIMENSION RAR1(2),RAR2(2)
       REAL ASB
       DIMENSION ASB(3)
-      REAL FR,ASE
+      REAL ASE
       REAL V
       DIMENSION  V(MNL,2)
       COMPLEX VL
@@ -181,15 +179,12 @@ C  PSFMT: Parameter indicating the format of the phaseshift file
       DIMENSION NPU(MNPUN)
       REAL THETA,FI
       REAL VV ! AMI note: V0 removed in v1.71
-      REAL EPS
-      INTEGER LITER
       INTEGER LMAX,L1
       REAL ES,PHSS
       DIMENSION ES(MNPSI),PHSS(MNPSI,MNEL,MLMAX1)
       REAL VPI,VPIS,VPIO
       REAL EI,EF,DE
 	  REAL EM,C1,C2,C3,C4,C5,C6,C7,C8,WORKFN,ERED
-	  INTEGER PSFRM
 
 C  IFORM : Formatted (1) or unformatted (0) Tensor LEED output
 
@@ -301,6 +296,11 @@ C  PPP  : gaunt coefficients for temperature-dependent phaseshifts
       REAL PPP
       DIMENSION PPP(MNN1,MNN2,MNN3) !small, kB
 
+C  loop counters, output channel and sizes set in the driver
+
+      INTEGER I,IBEAM,IBS,IEL,IL,ILEV,ILOD,ILTYPE,IOUT,ISITE,ISTACK
+      INTEGER ISUB,J,JBEAM,JLEV,JLOD,LMN,LM2N
+
 C  variables used in energy loop
 
 C  E    : current energy
@@ -329,12 +329,12 @@ C  VSITE: site-dependent inner potential shift - set 0 here !
 C         if ever used, please set in input!
 C  DRPER,DRPAR: working vibrational amplitudes for TSCATF
 C  AF,CAF : zero-temperature and temperature-corrected atomic
-C         t-matrices for current element IEL in tscatf; used differently
-C         in bravais_layer_matrices
+C         t-matrices for current element IEL in tscatf; for Bravais layers
+C         CAF holds the site t-matrix
 C  PHS,DEL,CTAB,SUM,BJ: working spaces for TSCATF and PSTEMP
 C  TMAT : storage array for site-specific atomic t-matrices including ATA
 
-      REAL DR0
+      REAL DR0,DRPER,DRPAR
       REAL VSITE
       COMPLEX AF,CAF
       DIMENSION AF(MLMAX1),CAF(MLMAX1)
@@ -375,8 +375,6 @@ C  NB   : beam set size used in computation
 C  PQ   : lateral momentum of actually used beams in atomic units
 C  PQF  : lateral momentum of actually used beams in units of substrate reciprocal
 C         lattice vectors
-C  SYM  : symmetry weight for beam group in beam list (in Tensor LEED, this kind
-C         of symmetry is currently not exploited - do not use any symmetry code but 1!)
 C  NPUC : list of beams that need to be punched out at current energy
 C  MPU  : no. of beams that need to be punched out at current E
 C  NT   : total number of beams included in calculation at current energy
@@ -384,8 +382,8 @@ C  NP   : maximum number of beams in a single beamset at current E (used as a di
 
       INTEGER NB
       DIMENSION NB(MKNBS)
-      REAL PQ,PQF,SYM
-      DIMENSION PQ(2,MKNT),PQF(2,MKNT),SYM(2,MKNT)
+      REAL PQ,PQF
+      DIMENSION PQ(2,MKNT),PQF(2,MKNT)
       INTEGER NPUC
       DIMENSION NPUC(MNPUN)
       INTEGER MPU,NT,NP
@@ -401,12 +399,10 @@ C  FLMS : output lattice sums F_s(l,m) from lattice_sums
 
 C  subroutine bravais_layer_matrices (and composite_layer_matrices)
 
-C  IT   : leave set to zero
 C  LAY  : substrate (1) or overlayer (2) type layer - LAY = LATT(ILTYPE)
 C  NLL  : number of sublattices for bravais_layer_matrices (NL for substrate, 1 for overlayer)
 C  NA   : offset in beam list PQ for subsequent bravais_layer_matrices (to treat beam sets separately)
 C  NS   : offset in scattering matrices for subsequent bravais_layer_matrices (to treat beam sets separately)
-C  NM   : internal layer diffraction matrix dimension for bravais_layer_matrices
 C  NAA  : number of beams in subsequent bravais_layer_matrices calculation
 C  ROP,TOP: reflection and transmission matrices for bravais layer by bravais_layer_matrices
 C  AMULT,CYLM: complex working spaces
@@ -423,8 +419,7 @@ C         reflection, inc -x, transmission,inc. -x)
 C  XEVSTO,XODSTO: permanent storage array for msmf x-matrices for each layer
 C         unlike TENSOV, these must not be used as pointers.
 
-      INTEGER IT
-      INTEGER LAY,NLL,NA,NS,NM,NAA
+      INTEGER LAY,NLL,NA,NS,NAA
       COMPLEX ROP,TOP
       DIMENSION ROP(MKNT,MKNT),TOP(MKNT,MKNT)
       COMPLEX AMULT,CYLM,FLM
@@ -486,6 +481,7 @@ C         method saves a considerable amount of time.
       DIMENSION TSF(MNSUB,MLMAX1)
       INTEGER LPS,LPSS,NORD
       DIMENSION LPS(MNSUB),LPSS(MNSUB),NORD(MNSUB)
+      REAL POS,POSS
       DIMENSION POS(MNSUB,3),POSS(MNSUB,3)
       INTEGER LMT
       REAL TV1
@@ -610,16 +606,6 @@ C  NLMS IS DIMENSION OF CLM AS FUNCTION OF LMAX
      +     0,76,284,809,1925,4032,7680,13593,22693,36124,55276,
      +     81809,117677,165152,226848,305745,405213,529036/
 
-C  common blocks
-
-      COMMON E,VPI,TV,EMACH
-      COMMON /SL/ARA1,ARA2,ARB1,ARB2,RBR1,RBR2,NL1,NL2
-      COMMON /MS/LMAX,EPS,LITER
-      COMMON /ADS/ASE,VPIS,VPIO,VV
-      COMMON /BT/IT,T,T0,DRPER,DRPAR,DR0
-	  COMMON /INPOT/EM,C1,C2,C3,C4,C5,C6,C7,C8, WORKFN
-
-
 C  end header - begin actual computation
 
 ! AMI TODO: allocate some arrays here to reduce the bss size of the executable
@@ -666,14 +652,8 @@ C  calculational features, beam list and phase shifts
 
 C  copy the result into the variables used by the remaining routines
 
-      ARA1 = LAT%substrate_vector(:,1)
-      ARA2 = LAT%substrate_vector(:,2)
       RAR1 = LAT%substrate_reciprocal(:,1)
       RAR2 = LAT%substrate_reciprocal(:,2)
-      ARB1 = LAT%superlattice_vector(:,1)
-      ARB2 = LAT%superlattice_vector(:,2)
-      RBR1 = LAT%superlattice_reciprocal(:,1)
-      RBR2 = LAT%superlattice_reciprocal(:,2)
       TVA = LAT%substrate_area
       TVB = LAT%superlattice_area
       IDEG = LAT%symmetry_degree
@@ -683,8 +663,6 @@ C  copy the result into the variables used by the remaining routines
       NPSI = SIZE(PHASE%energy)
 
       LMAX = CTRL%lmax
-      EPS = CTRL%eps
-      LITER = CTRL%liter
       L1 = LMAX+1
 
       ASE = POT%surface_distance
@@ -1047,18 +1025,15 @@ C  initialize storage
 C          use bravais_layer_matrices to compute scattering matrices for a bravais layer
 
 C  set default values for temp-treatment - obsolete
-C  DRPER,DRPAR,DR0 not used - leave IT = 0 !
+C  DRPER,DRPAR,DR0 not used
 
-          IT=0
           DRPER=VIB(STYPE(ILTYPE,1),1)
           DRPAR=VIB(STYPE(ILTYPE,1),1)
 
           DO IL=1,LMAX1
             CAF(IL) = TMAT(STYPE(ILTYPE,1),IL)
-            AF(IL) = TMAT(STYPE(ILTYPE,1),IL)
           ENDDO
 
-          NM  = NT
           LAY = LATT(ILTYPE)
 
 C  slightly different calls for substrate or overlayer types
@@ -1074,7 +1049,7 @@ C  START WITH OVERLAYER (LAY == 1)
 
             CALL bravais_layer_matrices(ROP,TOP,NAA,AMULT,
      +                       CYLM,PQ,NT,FLMS,FLM,V,NL,NA,
-     +                       NLL,AF,CAF,LMAX,LX,LXI,LMMAX,KLM,XEV,XOD,
+     +                       NLL,CAF,CAF,LMAX,LX,LXI,LMMAX,KLM,XEV,XOD,
      +                       LEV,LOD,YLM,YLME,YLMO,IPLE,IPLO,CLM,NLM,
      +                       XEVST,XODST,EPT,TV)
 
@@ -1092,9 +1067,9 @@ C THEN BULK (LAY == 2)
 
               CALL bravais_layer_matrices(ROP,TOP,NAA,AMULT,
      +                         CYLM,PQ,NT,FLMS,FLM,V,NL,NA,
-     +                         NLL,AF,CAF,LMAX,LX,LXI,LMMAX,KLM,XEV,XOD,
-     +                         LEV,LOD,YLM,YLME,YLMO,IPLE,IPLO,CLM,NLM,
-     +                         XEVST,XODST,EPT,TV)
+     +                         NLL,CAF,CAF,LMAX,LX,LXI,LMMAX,KLM,XEV,
+     +                         XOD,LEV,LOD,YLM,YLME,YLMO,IPLE,IPLO,CLM,
+     +                         NLM,XEVST,XODST,EPT,TV)
 
               NA  = NA + NB(IBS)
 
@@ -1134,8 +1109,6 @@ C  store X-matrix separately
 
 C  For a composite layer use composite_layer_matrices instead of bravais_layer_matrices
 C  set some default quantities
-
-          NM   = NT
 
           NLAY = NSUB(ILTYPE)
           NLAY2= NLAY * (NLAY-1)/2
