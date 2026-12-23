@@ -55,7 +55,7 @@
       lm_permutations
   USE atomic_scattering, ONLY: legendre_product_integrals, &
       atomic_tmatrix, &
-      accumulate_atomic_tmatrix
+      accumulate_atomic_tmatrix, inner_potential_ev
   USE beam_selection, ONLY: select_beams, prepare_exit_beam, &
       exit_beam_index
   USE bravais_layer, ONLY: sublattice_equivalences, lattice_sums, &
@@ -151,8 +151,8 @@
 !  PHSS  : l-dependent phase shifts for up to three elements
 !  VPI,VPIS,VPIO : imaginary part of inner potential (damping)
 !  EI,EF,DE: initial, final energy and step width for computation
-!  EM,C1,C2,C3,C4,C5,C6,C7,C8: Parameters of the phaseshift program
-!                              for calculation of the inner potential VV.
+!  EM    : largest kinetic energy of the phaseshift program's fit of the
+!          inner potential VV (its other parameters are in POT)
 
   ! AMI note: variables SSi and SOi removed in v1.71
   CHARACTER(LEN=80) TITLE
@@ -184,8 +184,7 @@
   DIMENSION ES(MNPSI),PHSS(MNPSI,MNEL,MLMAX1)
   REAL VPI,VPIS,VPIO
   REAL EI,EF,DE
-  REAL EM,C1,C2,C3,C4,C5,C6,C7,C8,WORKFN,ERED
-  LOGICAL BELOW_EM  ! reduced energy below 1 in the inner potential
+  REAL EM,WORKFN
 
 !  IFORM : Formatted (1) or unformatted (0) Tensor LEED output
 
@@ -670,14 +669,6 @@
   VPIS = POT%vpi_substrate
   VPIO = POT%vpi_overlayer
   EM = POT%em
-  C1 = POT%c(1)
-  C2 = POT%c(2)
-  C3 = POT%c(3)
-  C4 = POT%c(4)
-  C5 = POT%c(5)
-  C6 = POT%c(6)
-  C7 = POT%c(7)
-  C8 = POT%c(8)
   WORKFN = POT%work_function
 
   TSTS = TST
@@ -849,17 +840,7 @@
       STOP
     END IF
 
-    BELOW_EM = .FALSE.
-    IF (EM .NE. 0.) THEN
-      ERED = (EEV+WORKFN)/EM
-      BELOW_EM = ERED-1 .LT. 0.
-    END IF
-
-    IF (BELOW_EM) THEN
-      VV = WORKFN-(C5+C6*ERED**2+C7*ERED**4+C8*ERED**6)
-    ELSE
-      VV = WORKFN-MAX(C1+C2/sqrt(EEV+WORKFN+C3),C4)
-    END IF
+    VV = inner_potential_ev(POT, EEV)
 
     WRITE(6,*)
     WRITE(6,160) WORKFN

@@ -47,7 +47,7 @@ ported routines. The constants of `src/GLOBAL` and `pi` live in
 Stage 4 adds the atomic t-matrices to `atomic_scattering`
 (`atomic_tmatrix`, with `thermal_phase_shifts` and `spherical_bessel` as
 private helpers, and `accumulate_atomic_tmatrix` for the sum over
-elements), the beam selection `select_beams` in `beam_selection`, and in
+elements), `inner_potential_ev` (the driver's real inner potential), the beam selection `select_beams` in `beam_selection`, and in
 `bravais_layer` `lattice_sums`, `spherical_harmonics`, `beams_ylm`,
 `copy_x_matrices` (the driver's copies of the X-matrices) and
 `bravais_layer_matrices` (with `intralayer_matrix` and `matrix_elements` as
@@ -107,7 +107,7 @@ Makefile in dependency order (modules first).
 | `lib/leed_input.f90` | `leed_input` | reader: parses the input on stdin into `leed_types` | 2 |
 | `lib/leed_output.f90` | `leed_output` | writer: stdout log, `fd.out`, `amp.out`, tensor files | created 2 (input echo), files 7, done |
 | `lib/angular_coefficients.f90` | `angular_coefficients` | Clebsch-Gordan/Gaunt coefficients, factorials, index tables | 3 |
-| `lib/atomic_scattering.f90` | `atomic_scattering` | phase shifts to temperature-dependent atomic t-matrices | 3 (`CPPP`), 4, done |
+| `lib/atomic_scattering.f90` | `atomic_scattering` | phase shifts to temperature-dependent atomic t-matrices; real part of the inner potential | 3 (`CPPP`), 4, done |
 | `lib/beam_selection.f90` | `beam_selection` | beams in use at an energy; exit-beam bookkeeping of the tensor loop | 4, done (`select_beams`), 7, done (`prepare_exit_beam`) |
 | `lib/bravais_layer.f90` | `bravais_layer` | lattice sums and reflection/transmission of Bravais layers | 3 (`SLIND`), 4, done |
 | `lib/composite_layer.f90` | `composite_layer` | Beeby inversion for composite layers, interlayer propagators, tensor storage | 5, done |

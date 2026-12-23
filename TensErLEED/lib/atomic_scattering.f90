@@ -1,23 +1,56 @@
 !> \file atomic_scattering.f90
-!! \brief Atomic scattering: temperature-dependent phase shifts and the atomic
-!! t-matrices.
+!! \brief Atomic scattering: temperature-dependent phase shifts, the atomic
+!! t-matrices and the inner potential.
 !!
 !! As in angular_coefficients, every routine keeps the precision of each
 !! quantity of the legacy routine it follows, and its results are bit-for-bit
 !! those of the legacy code (tests/tier1/test_refcalc_routines.py).
 
-!> Atomic t-matrices.
+!> Atomic t-matrices, and the inner potential that goes with the phase shifts.
 module atomic_scattering
   use kinds, only: sp, dp
   use leed_output, only: stop_with_error
+  use leed_types, only: inner_potential
   implicit none
 
   private
 
   public :: legendre_product_integrals, atomic_tmatrix
-  public :: accumulate_atomic_tmatrix
+  public :: accumulate_atomic_tmatrix, inner_potential_ev
 
 contains
+
+  !> Real part of the inner potential in eV at a vacuum energy, from the
+  !! parameters of the phase-shift program (Rundgren's fit).
+  !!
+  !! It is the work function minus max(c1 + c2 / sqrt(eev + workfn + c3), c4),
+  !! except below the reduced energy (eev + workfn) / em = 1, where it is the
+  !! work function minus the even polynomial of the reduced energy with the
+  !! coefficients c5 ... c8. With em = 0 the first form holds at all energies.
+  !! The caller rejects a negative em.
+  pure real(sp) function inner_potential_ev(pot, eev) result(vv)
+    !> Parameters; em, c and the work function are used.
+    type(inner_potential), intent(in) :: pot
+    !> Vacuum energy in eV.
+    real(sp), intent(in) :: eev
+
+    real(sp) :: ered
+    logical :: below_em
+
+    below_em = .false.
+    if (pot%em /= 0.0_sp) then
+      ered = (eev + pot%work_function) / pot%em
+      below_em = ered - 1 < 0.0_sp
+    end if
+
+    associate (c => pot%c, workfn => pot%work_function)
+      if (below_em) then
+        vv = workfn - (c(5) + c(6) * ered**2 + c(7) * ered**4 + c(8) * ered**6)
+      else
+        vv = workfn - max(c(1) + c(2) / sqrt(eev + workfn + c(3)), c(4))
+      end if
+    end associate
+  end function inner_potential_ev
 
   !> Tabulates ppp(i1, i2, i3), each element containing the integral of the
   !! product of three Legendre functions P(i1), P(i2), P(i3) (legacy CPPP).

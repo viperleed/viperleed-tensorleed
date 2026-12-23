@@ -77,6 +77,7 @@
 !!   LOADL:   name, mnltype mknt nstack istack, ltype(nstack), then
 !!            repsto, trapsto, remsto, tramsto(mnltype, mknt, mknt).
 !!   BEAMIN:  name, nt, psq1, psq2, pq(2, nt).
+!!   VINNER:  name, ne, em, c(8), work function, eev(ne).
 !!   OUTXIST: name, nt nt0 nspq l1, e, pqf(2, nt), spqf(2, nspq), npu(nt0),
 !!            xi(nt), caf(l1).
 !! generate/refcalc_routines_legacy_driver.f is the same driver for the
@@ -86,7 +87,8 @@ program refcalc_routines_driver
   use angular_coefficients, only: composite_layer_coefficients, lm_permutations, &
                                   matrix_coefficients
   use atomic_scattering, only: legendre_product_integrals, atomic_tmatrix, &
-                               accumulate_atomic_tmatrix
+                               accumulate_atomic_tmatrix, &
+                               inner_potential_ev
   use beam_selection, only: select_beams, prepare_exit_beam, exit_beam_index
   use bravais_layer, only: sublattice_equivalences, lattice_sums, &
                            spherical_harmonics, bravais_layer_matrices, &
@@ -97,7 +99,7 @@ program refcalc_routines_driver
   use kinds, only: sp, dp
   use layer_stacking, only: load_layer_matrices, layer_doubling, &
                             combine_bulk_layers, stack_layer
-  use leed_types, only: lattice, energy_point, control
+  use leed_types, only: lattice, energy_point, control, inner_potential
   use surface_amplitudes, only: top_layer_propagators, &
                                 top_layer_multiple_scattering, &
                                 top_layer_amplitudes, multiply_amplitudes, &
@@ -159,6 +161,8 @@ program refcalc_routines_driver
     call sublayer_amplitudes_case()
   case ('DECIDE')
     call exit_beam_case()
+  case ('VINNER')
+    call inner_potential_case()
   case ('BEAMIN')
     call exit_beam_index_case()
   case ('RINT')
@@ -1145,6 +1149,25 @@ contains
     call write_complex('XEVST', reshape(xevst, [lev**2]))
     call write_complex('XODST', reshape(xodst, [lod**2]))
   end subroutine copy_x_matrices_case
+
+  !> The inner potential in eV at several energies.
+  subroutine inner_potential_case()
+    type(inner_potential) :: pot
+    integer :: ne, i
+    real(sp), allocatable :: vv(:)
+
+    read(5, *) ne
+    pot%em = read_real()
+    do i = 1, 8
+      pot%c(i) = read_real()
+    end do
+    pot%work_function = read_real()
+    allocate(vv(ne))
+    do i = 1, ne
+      vv(i) = inner_potential_ev(pot, read_real())
+    end do
+    call write_real('VV', vv)
+  end subroutine inner_potential_case
 
   !> The index of the exit beam in the beam set.
   subroutine exit_beam_index_case()

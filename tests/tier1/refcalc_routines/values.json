@@ -67182,6 +67182,88 @@
    }
   },
   {
+   "id": "inner_potential",
+   "covers": "the inner potential below, at and above the reduced energy 1, at the clamp c4 and above it",
+   "stdin": [
+    "VINNER",
+    "7",
+    "42480000",
+    "c0400000",
+    "c2a00000",
+    "42200000",
+    "c12e6666",
+    "c1200000",
+    "bf000000",
+    "3e4ccccd",
+    "bdcccccd",
+    "40900000",
+    "41200000",
+    "41f00000",
+    "4235ffe6",
+    "42360000",
+    "4236001a",
+    "42c80000",
+    "43c80000"
+   ],
+   "expected": {
+    "VV": {
+     "kind": "r4",
+     "n": 7,
+     "sha256": "63dfc0d8fe24e73015dd505d783e46458a8e43fcbd2c2b2789495c535839ce0b",
+     "head": [
+      "4168a6b0",
+      "416b4192",
+      "416e6664",
+      "41766666",
+      "41766666",
+      "41627b62",
+      "4134b642"
+     ]
+    }
+   }
+  },
+  {
+   "id": "inner_potential_no_em",
+   "covers": "the inner potential with em = 0: the form above the reduced energy 1 at all energies",
+   "stdin": [
+    "VINNER",
+    "7",
+    "00000000",
+    "c0400000",
+    "c2a00000",
+    "42200000",
+    "c12e6666",
+    "c1200000",
+    "bf000000",
+    "3e4ccccd",
+    "bdcccccd",
+    "40900000",
+    "41200000",
+    "41f00000",
+    "4235ffe6",
+    "42360000",
+    "4236001a",
+    "42c80000",
+    "43c80000"
+   ],
+   "expected": {
+    "VV": {
+     "kind": "r4",
+     "n": 7,
+     "sha256": "dda629485d6f913d278d9dd12a03e9006995cdc214bff50943f680b05c8f08e1",
+     "head": [
+      "41766666",
+      "41766666",
+      "41766666",
+      "41766666",
+      "41766666",
+      "41627b62",
+      "4134b642"
+     ]
+    }
+   }
+  },
+  {
    "id": "beamin_first_within_tolerance",
    "covers": "the current beam among beams 2e-5 off in one component, then 5e-6 off and exact: the first within 1e-5",
    "stdin": [

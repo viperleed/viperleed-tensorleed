@@ -9,7 +9,7 @@ C  (GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT, ADREF2T,
 C  MULTAMP_OPT), the waves of the tensor loop, the tensor amplitudes (FINAL1 with ZGE and ZTU;
 C  FINALOV), DECIDE, the intensities of RINT_SIMPLE, the beam search
 C  of OUTXIST, and the copies of the X-matrices and layer matrices and the search for
-C  the current beam of ref-calc.f, on the inputs read from stdin and prints their results.
+C  the current beam and the inner potential of ref-calc.f, on the inputs read from stdin and prints their results.
 C  Same protocol as tier1/refcalc_routines/driver.f90 (see there).
       MODULE LEGHLP
       IMPLICIT NONE
@@ -117,6 +117,8 @@ C  FMAT with the cutoff distance of ref-calc.f
         CALL FODRV
       ELSE IF (NAME.EQ.'DECIDE') THEN
         CALL DCDRV
+      ELSE IF (NAME.EQ.'VINNER') THEN
+        CALL VIDRV
       ELSE IF (NAME.EQ.'BEAMIN') THEN
         CALL BIDRV
       ELSE IF (NAME.EQ.'RINT') THEN
@@ -1356,6 +1358,50 @@ C  them
       CALL WRC('TAPP', TAPP, MKNT*MKNT)
       CALL WRC('RAPM', RAPM, MKNT*MKNT)
       CALL WRC('TAMM', TAMM, MKNT*MKNT)
+      END
+
+      SUBROUTINE VIDRV
+C  The inner potential in eV at several energies as ref-calc.f computes
+C  it (EM not negative)
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER NE, I
+      REAL EM,C1,C2,C3,C4,C5,C6,C7,C8,WORKFN,ERED,EEV,VV
+      REAL, ALLOCATABLE :: VVOUT(:)
+
+      READ(5,*) NE
+      EM = RDR1()
+      C1 = RDR1()
+      C2 = RDR1()
+      C3 = RDR1()
+      C4 = RDR1()
+      C5 = RDR1()
+      C6 = RDR1()
+      C7 = RDR1()
+      C8 = RDR1()
+      WORKFN = RDR1()
+      ALLOCATE(VVOUT(NE))
+      DO I = 1, NE
+      EEV = RDR1()
+
+      IF (EM) 140,120,110
+
+110   ERED = (EEV+WORKFN)/EM
+      IF (ERED-1) 130,120,120
+
+120   VV = WORKFN-MAX(C1+C2/sqrt(EEV+WORKFN+C3),C4)
+      GOTO 150
+
+130    VV = WORKFN-(C5+C6*ERED**2+C7*ERED**4+C8*ERED**6)
+      GOTO 150
+
+140   STOP 'negative EM'
+
+150   CONTINUE
+      VVOUT(I) = VV
+      ENDDO
+
+      CALL WRR('VV', VVOUT, NE)
       END
 
       SUBROUTINE BIDRV

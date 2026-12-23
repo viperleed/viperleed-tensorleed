@@ -1087,6 +1087,25 @@ def _exit_beam_index_cases():
         ]
 
 
+def _inner_potential_cases():
+    """The cases of the inner potential: below, at and above the reduced
+    energy 1, with and without the clamp at c4, and with em = 0."""
+    workfn = 4.5
+    c = (-3.0, -80.0, 40.0, -10.9, -10.0, -0.5, 0.2, -0.1)
+    energies = (10.0, 30.0, 45.4999, 45.5, 45.5001, 100.0, 400.0)  # em - workfn = 45.5
+
+    def stdin(em):
+        return ["VINNER", str(len(energies)),
+                *[_hex(_F32(x)) for x in (em, *c, workfn, *energies)]]
+
+    return [
+        ("inner_potential", "the inner potential below, at and above the reduced energy 1, "
+         "at the clamp c4 and above it", stdin(50.0)),
+        ("inner_potential_no_em", "the inner potential with em = 0: the form above the "
+         "reduced energy 1 at all energies", stdin(0.0)),
+        ]
+
+
 def _outxist_cases():
     """The case of the beam search of OUTXIST: output beams found once, found
     twice (the last one counts), not in the beam set (zero), and within and
@@ -1107,11 +1126,11 @@ def _outxist_cases():
 
 def _amplitude_cases():
     """The cases of the routines of the X-matrix and layer copies, the top layer, the tensor amplitudes,
-    DECIDE, the intensities and the output beams."""
+    DECIDE, the inner potential, the intensities and the output beams."""
     return [*_copy_x_matrices_cases(), *_load_layer_cases(),
             *_top_cases(), *_propagate_cases(),
             *_final1_cases(), *_finalov_cases(), *_decide_cases(),
-            *_rint_cases(),
+            *_rint_cases(), *_inner_potential_cases(),
             *_exit_beam_index_cases(), *_outxist_cases()]
 
 
