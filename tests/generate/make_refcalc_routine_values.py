@@ -1087,6 +1087,21 @@ def _exit_beam_index_cases():
         ]
 
 
+def _composite_setup_cases():
+    """The case of the sizes and site types of a composite layer: the second of
+    three layer types, with five subplanes of three of the four site types,
+    repeated and not in the order of the types."""
+    rng = np.random.default_rng(900)
+    nsite, lmax1 = 4, 3
+    stype = [[1, 2], [3, 1, 3, 4, 1], [2, 2, 2]]
+    return [("composite_setup_repeated", "a composite layer of five subplanes with "
+             "repeated site types",
+             ["CPSETUP", f"{len(stype)} {max(map(len, stype))} {nsite} {lmax1} 2",
+              " ".join(str(len(s)) for s in stype),
+              *[" ".join(map(str, s)) for s in stype],
+              *_complex_lines(_random_complex(rng, (nsite, lmax1)).ravel(order="F"))])]
+
+
 def _inner_potential_cases():
     """The cases of the inner potential: below, at and above the reduced
     energy 1, with and without the clamp at c4, and with em = 0."""
@@ -1167,7 +1182,8 @@ def _amplitude_cases():
             *_final1_cases(), *_finalov_cases(), *_decide_cases(),
             *_rint_cases(), *_inner_potential_cases(),
             *_beam_limit_cases(), *_parallel_momenta_cases(),
-            *_exit_beam_index_cases(), *_outxist_cases()]
+            *_exit_beam_index_cases(), *_outxist_cases(),
+            *_composite_setup_cases()]
 
 
 def build_legacy_driver(tl, workdir, flags):

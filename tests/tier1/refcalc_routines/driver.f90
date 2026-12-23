@@ -81,6 +81,8 @@
 !!   BEAMLIM: name, n, then per call: tslab nstack, tst, asa1, asb1.
 !!   PARMOM:  name, nt0 knt, e, vv, theta, fi, rar1(2), rar2(2),
 !!            spqf(2, knt), npu(nt0).
+!!   CPSETUP: name, nltype nnsub nsite lmax1 iltype, nsub(nltype), then per
+!!            layer type stype(nsub), tmat(nsite, lmax1).
 !!   OUTXIST: name, nt nt0 nspq l1, e, pqf(2, nt), spqf(2, nspq), npu(nt0),
 !!            xi(nt), caf(l1).
 !! generate/refcalc_routines_legacy_driver.f is the same driver for the
@@ -99,7 +101,8 @@ program refcalc_routines_driver
                            beams_ylm, copy_x_matrices
   use composite_layer, only: sort_subplanes, interplanar_propagators, &
                              subplane_scattering, copy_subplane_positions, &
-                             composite_layer_matrices
+                             composite_layer_matrices, &
+                             set_up_composite_layer
   use kinds, only: sp, dp
   use layer_stacking, only: load_layer_matrices, layer_doubling, &
                             combine_bulk_layers, stack_layer
@@ -173,6 +176,8 @@ program refcalc_routines_driver
     call parallel_momenta_case()
   case ('BEAMIN')
     call exit_beam_index_case()
+  case ('CPSETUP')
+    call composite_setup_case()
   case ('RINT')
     call intensity_case()
   case ('OUTXIST')
@@ -1219,6 +1224,33 @@ contains
     call write_real('AK2M', ak2m)
     call write_real('AK3M', ak3m)
   end subroutine parallel_momenta_case
+
+  !> The sizes and the site types of one composite layer of several layer
+  !! types, with the unused rows of tsf and lps marked.
+  subroutine composite_setup_case()
+    integer :: nltype, nnsub, nsite, lmax1, iltype, i, nlay2, lmg, lmn, lm2n
+    integer :: ntau, lmt
+    integer, allocatable :: nsub(:), stype(:, :), lps(:)
+    complex(sp), allocatable :: buffer(:), tmat(:, :), tsf(:, :)
+
+    read(5, *) nltype, nnsub, nsite, lmax1, iltype
+    allocate(nsub(nltype), stype(nltype, nnsub), lps(nnsub), &
+             buffer(nsite * lmax1), tsf(nsite, lmax1))
+    read(5, *) nsub
+    do i = 1, nltype
+      read(5, *) stype(i, 1:nsub(i))
+    end do
+    call read_complexes(buffer)
+    tmat = reshape(buffer, [nsite, lmax1])
+    tsf = (-7.0_sp, -7.0_sp)
+    lps = -7
+    call set_up_composite_layer(stype(iltype, 1:nsub(iltype)), tmat, lmax1**2, &
+                                nlay2, lmg, lmn, lm2n, ntau, lmt, tsf, &
+                                lps(1:nsub(iltype)))
+    call write_int('SIZES', [nlay2, lmg, lmn, lm2n, ntau, lmt])
+    call write_int('LPS', lps(1:nsub(iltype)))
+    call write_complex('TSF', reshape(tsf, [nsite * lmax1]))
+  end subroutine composite_setup_case
 
   !> The index of the exit beam in the beam set.
   subroutine exit_beam_index_case()

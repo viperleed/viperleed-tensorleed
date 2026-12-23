@@ -61,7 +61,8 @@ Stage 5 puts the composite layers into `composite_layer`:
 `sort_subplanes` (`SRTLAY`), `interplanar_propagators` (`GHMAT`),
 `subplane_scattering` (`TAUMAT`), `composite_layer_matrices` (`RTINV_SIMPLE`)
 and `copy_subplane_positions` (`COPYPOS`), with the helpers of the legacy
-routines as private procedures. `/MPT/` and `/MFB/` are gone: their members
+routines as private procedures, and the driver's `set_up_composite_layer`
+(the array sizes and the list of site types of a layer). `/MPT/` and `/MFB/` are gone: their members
 are arguments. `beams_ylm` also serves `composite_layer_matrices` and the
 driver's call before `FINAL1`, so the legacy `BEAMS_YLM` and `SPHRM_MOD`
 left `lib/lib.tleed.f`. The same tests cover them.

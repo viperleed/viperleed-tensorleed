@@ -60,7 +60,7 @@
       exit_beam_index, correct_beam_limit, parallel_momenta
   USE bravais_layer, ONLY: sublattice_equivalences, lattice_sums, &
       bravais_layer_matrices, beams_ylm, copy_x_matrices
-  USE composite_layer, ONLY: copy_subplane_positions, &
+  USE composite_layer, ONLY: copy_subplane_positions, set_up_composite_layer, &
       composite_layer_matrices
 
 !  module of the layer stacking
@@ -442,10 +442,9 @@
 !  NLAY : dimension - number of sublayers in current composite_layer_matrices
 !  NLAY2,LMG,L2M: variable dimensions for composite_layer_matrices
 !  NTAU : number of different site types (t-matrices) in next composite_layer_matrices call
-!  TAUNO: ID of site type ISITE in current composite_layer_matrices (t-matrices are passed via LPS and TSF,
-!         contracted versions of STYPE and TMAT, to avoid unnecessary calls to subplane_scattering)
 !  TSF  : temperature-corrected atomic t-matrices for use in composite_layer_matrices
-!         - contains only t-matrices actually used in next composite_layer_matrices
+!         - contains only t-matrices actually used in next composite_layer_matrices, which are
+!         contracted versions of STYPE and TMAT, to avoid unnecessary calls to subplane_scattering
 !  LPS  : contains ID of t-matrix TSF(LPS(ISUB),...) belonging to subplane ISUB
 !  LPSS : later storage array for reordered sublayer chemistry (subroutine sort_subplanes)
 !  NORD : map between input sublayer number NORD(ILAY) and sublayer number ILAY
@@ -474,8 +473,6 @@
 !         method saves a considerable amount of time.
 
   INTEGER NLAY,NLAY2,LMG,NTAU,L2M
-  INTEGER TAUNO
-  DIMENSION TAUNO(MNSITE)
   COMPLEX TSF
   DIMENSION TSF(MNSUB,MLMAX1)
   INTEGER LPS,LPSS,NORD
@@ -1064,43 +1061,19 @@
 !  set some default quantities
 
           NLAY = NSUB(ILTYPE)
-          NLAY2= NLAY * (NLAY-1)/2
-          LMG  = NLAY2*LMMAX*2
-          LMN  = NLAY * LMMAX
-          LM2N = 2 * LMN
           L2M  = MN
 
-!  set sublattice characterisation
+!  array sizes and sublattice characterisation
 
-          NTAU = 0
-
-          DO ISITE = 1,NSITE,1
-            TAUNO(ISITE) = 0
-          ENDDO
-
-          DO ISUB=1,NSUB(ILTYPE),1
-
-            IF (TAUNO(STYPE(ILTYPE,ISUB)).eq.0) THEN
-
-              NTAU = NTAU+1
-              TAUNO(STYPE(ILTYPE,ISUB)) = NTAU
-
-              DO IL=1,LMAX1
-                TSF(NTAU,IL) = TMAT(STYPE(ILTYPE,ISUB),IL)
-              ENDDO
-
-            END IF
-
-            LPS(ISUB) = TAUNO(STYPE(ILTYPE,ISUB))
-
-          ENDDO
+          CALL set_up_composite_layer(STYPE(ILTYPE,1:NLAY), &
+        TMAT(1:NSITE,1:LMAX1),LMMAX,NLAY2,LMG,LMN,LM2N,NTAU,LMT,TSF, &
+        LPS(1:NLAY))
 
 !  copy sublayer positions onto correct grid POS
 
           CALL copy_subplane_positions(POS,SUBPOS,NLTYPE,NNSUB,NLAY, &
           ILTYPE)
 
-          LMT = NTAU*LMMAX
           LAY = LATT(ILTYPE)
 
           IF (LAY.eq.1) THEN  ! 'overlayer'

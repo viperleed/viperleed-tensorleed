@@ -21,6 +21,7 @@ module composite_layer
 
   public :: sort_subplanes, interplanar_propagators, subplane_scattering
   public :: copy_subplane_positions, composite_layer_matrices
+  public :: set_up_composite_layer
 
   !> The literal for pi in the estimate of the number of reciprocal-lattice
   !! points of interplanar_propagators; it differs from constants::pi in the
@@ -28,6 +29,53 @@ module composite_layer
   real(sp), parameter :: pi_estimate = 3.1415926_sp
 
 contains
+
+  !> The sizes of the arrays of composite_layer_matrices for a composite layer,
+  !! and the list of the site types in it: each type occurring in the layer
+  !! is listed once, in the order of its first subplane, so that
+  !! subplane_scattering is called once per type.
+  subroutine set_up_composite_layer(stype, tmat, lmmax, nlay2, lmg, lmn, &
+                                    lm2n, ntau, lmt, tsf, lps)
+    !> Site type of each subplane of the layer.
+    integer, intent(in) :: stype(:)
+    !> Atomic t-matrices of all site types, (nsite, lmax + 1).
+    complex(sp), intent(in) :: tmat(:, :)
+    !> (lmax + 1)**2.
+    integer, intent(in) :: lmmax
+    !> nlay * (nlay - 1) / 2 for the nlay subplanes, and the sizes
+    !! 2 * nlay2 * lmmax, nlay * lmmax and 2 * nlay * lmmax.
+    integer, intent(out) :: nlay2, lmg, lmn, lm2n
+    !> Number of site types in the layer, and ntau * lmmax.
+    integer, intent(out) :: ntau, lmt
+    !> Rows 1 ... ntau: the t-matrices of these types; other elements are
+    !! left as they are.
+    complex(sp), intent(inout) :: tsf(:, :)
+    !> Row of tsf of each subplane.
+    integer, intent(out) :: lps(size(stype))
+
+    integer :: tauno(size(tmat, 1))
+    integer :: nlay, isub, il
+
+    nlay = size(stype)
+    nlay2 = nlay * (nlay - 1) / 2
+    lmg = nlay2 * lmmax * 2
+    lmn = nlay * lmmax
+    lm2n = 2 * lmn
+
+    ntau = 0
+    tauno = 0
+    do isub = 1, nlay
+      if (tauno(stype(isub)) == 0) then
+        ntau = ntau + 1
+        tauno(stype(isub)) = ntau
+        do il = 1, size(tmat, 2)
+          tsf(ntau, il) = tmat(stype(isub), il)
+        end do
+      end if
+      lps(isub) = tauno(stype(isub))
+    end do
+    lmt = ntau * lmmax
+  end subroutine set_up_composite_layer
 
   !> Orders the subplanes of a composite layer by increasing position along
   !! +x (legacy SRTLAY); that is from the vacuum side towards the solid.

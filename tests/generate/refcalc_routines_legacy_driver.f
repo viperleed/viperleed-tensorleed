@@ -126,6 +126,8 @@ C  FMAT with the cutoff distance of ref-calc.f
         CALL PMDRV
       ELSE IF (NAME.EQ.'BEAMIN') THEN
         CALL BIDRV
+      ELSE IF (NAME.EQ.'CPSETUP') THEN
+        CALL CSDRV
       ELSE IF (NAME.EQ.'RINT') THEN
         CALL RIDRV
       ELSE IF (NAME.EQ.'OUTXIST') THEN
@@ -1542,3 +1544,63 @@ C  scratch file
       CALL OUTXIST(10,1,E,PQF,SPQF,NPU,NT0,NT,XI,XIST,L1,CAF)
       CALL WRC('XIST', XIST, NT0)
       END
+
+      SUBROUTINE CSDRV
+C  The array sizes and the sublattice characterisation of the composite
+C  layer ILTYPE, the statements of ref-calc.f without COPYPOS
+      IMPLICIT NONE
+      INTEGER NLTYPE, NNSUB, NSITE, LMAX1, LMMAX, ILTYPE
+      INTEGER NLAY, NLAY2, LMG, LMN, LM2N, NTAU, LMT, ISITE, ISUB, IL
+      INTEGER NSUB(8), STYPE(8,8), TAUNO(8), LPS(8), I
+      COMPLEX TMAT(8,8), TSF(8,8), BUF(64)
+
+      READ(5,*) NLTYPE, NNSUB, NSITE, LMAX1, ILTYPE
+      READ(5,*) (NSUB(I), I=1,NLTYPE)
+      DO I = 1,NLTYPE
+        READ(5,*) (STYPE(I,ISUB), ISUB=1,NSUB(I))
+      END DO
+      CALL RDC(BUF, NSITE*LMAX1)
+      DO IL = 1,LMAX1
+        DO ISITE = 1,NSITE
+          TMAT(ISITE,IL) = BUF(ISITE+(IL-1)*NSITE)
+        END DO
+      END DO
+      TSF = (-7., -7.)
+      LPS = -7
+      LMMAX = LMAX1**2
+
+          NLAY = NSUB(ILTYPE)
+          NLAY2= NLAY * (NLAY-1)/2
+          LMG  = NLAY2*LMMAX*2
+          LMN  = NLAY * LMMAX
+          LM2N = 2 * LMN
+
+          NTAU = 0
+
+          DO ISITE = 1,NSITE,1
+            TAUNO(ISITE) = 0
+          ENDDO
+
+          DO ISUB=1,NSUB(ILTYPE),1
+
+            IF (TAUNO(STYPE(ILTYPE,ISUB)).eq.0) THEN
+
+              NTAU = NTAU+1
+              TAUNO(STYPE(ILTYPE,ISUB)) = NTAU
+
+              DO IL=1,LMAX1
+                TSF(NTAU,IL) = TMAT(STYPE(ILTYPE,ISUB),IL)
+              ENDDO
+
+            END IF
+
+            LPS(ISUB) = TAUNO(STYPE(ILTYPE,ISUB))
+
+          ENDDO
+
+          LMT = NTAU*LMMAX
+
+      CALL WRI('SIZES', (/NLAY2,LMG,LMN,LM2N,NTAU,LMT/), 6)
+      CALL WRI('LPS', LPS, NLAY)
+      CALL WRC('TSF', TSF(1:NSITE,1:LMAX1), NSITE*LMAX1)
+      END SUBROUTINE
