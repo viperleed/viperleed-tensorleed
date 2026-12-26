@@ -213,7 +213,8 @@ def test_refcalc_stops_on_negative_em(tl_root, build_flags, tmp_path):
     """A negative EM in a phase-shift file of format 2 stops the run.
 
     The stop is in the energy loop, before the first energy is computed.
-    Failing means the run goes on with a negative EM."""
+    Failing means the run goes on with a negative EM, or stops only after
+    computing an energy."""
     lines = _converted(RUN_PS2).splitlines(keepends=True)
     # the format-2 header PSL1, EM, C1..C8 follows the title of the phase shifts
     (title,) = [i for i, line in enumerate(lines) if "Rundgren_v1.7 layout" in line]
@@ -226,6 +227,8 @@ def test_refcalc_stops_on_negative_em(tl_root, build_flags, tmp_path):
     assert res.returncode == 0, res.stderr
     assert res.stdout.rstrip().endswith("negative kinetic energy EM? Please correct!"), (
         res.stdout[-500:])
+    # the energy loop prints this line for each energy it computes
+    assert "Energy in crystal" not in res.stdout, res.stdout[-500:]
 
 
 def _assert_rejected(param_file, fin, param, message, tl_root, build_flags, tmp_path):
