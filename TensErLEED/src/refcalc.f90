@@ -29,8 +29,6 @@
 !    additional coding. Please, in that process, avoid obsolete code that
 !    is simply dragged along.
 !
-!  What the program does not do:
-!
   program refcalc
 
 !  array sizes from the dimension file PARAM
@@ -123,10 +121,7 @@
 !  title: descriptive title for calculation to be performed
 !  TVA  : area of (1x1) unit mesh
 !  TVB  : area of superlattice unit mesh
-!  ARA1,ARA2: 2D real-space lattice vectors of (1x1) unit mesh
 !  RAR1,RAR2: 2D reciprocal lattice vectors of (1x1) unit mesh
-!  ARB1,ARB2: 2D real-space lattice vectors of superlattice unit mesh
-!  RBR1,RBR2: 2D reciprocal lattice vectors of superlattice unit mesh
 !  ASB  : convergence criterion - should be set .le. the smallest interlayer
 !         distance for which layer doubling is used (enters into TST)
 !  ASE  : distance between first layer coordinate and onset of inner potential
@@ -142,8 +137,6 @@
 !  THETA,FI : (polar) incidence angles of incoming beam
 !  VV :   muffin tin constant
 
-!  EPS,LITER : convergence criteria for substrate layer doubling sequence
-!  TI,TF,DT,T0 : obsolete
 !  LMAX : highest angular momentum to be used in calculation - should be
 !         equal to MLMAX
 !  L1    : LMAX+1
@@ -1259,7 +1252,6 @@
       CALL top_layer_amplitudes(RAMP, TAPP, TAMM, REABOV, S1, PIVOT, &
         WK, XI, NT, APLUS, AMINUS, ADOWN, &
         BEAMIN)
-      CONTINUE
     ENDIF
 
 !*************************************************************
