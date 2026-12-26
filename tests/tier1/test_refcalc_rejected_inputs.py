@@ -33,6 +33,12 @@ CASE_PS2, RUN_PS2 = next((c, r) for c, r in iter_runs(("refcalc",), only=("ag100
                          if r.name == "E045_L06")
 
 
+RUN_AG = next(r for _, r in iter_runs(("refcalc",), only=("ag100",))
+              if r.name == "E045_L06")
+RUN_CU = next(r for _, r in iter_runs(("refcalc",), only=("cu111",))
+              if r.name == "E050_L05")
+
+
 @pytest.fixture(autouse=True)
 def _tree_reads_converted_fin(tl_root):
     if not reads_converted_fin(tl_root):
@@ -57,11 +63,11 @@ def _fin(marker, value, occurrence=0, offset=0, run=RUN):
     return "".join(lines)
 
 
-def _record(marker, value, column=0, offset=0):
+def _record(marker, value, column=0, offset=0, run=RUN):
     """Converted FIN text with one integer (5 columns) of a record set to value.
 
     The record is offset lines after the one that contains marker."""
-    lines = _converted().splitlines(keepends=True)
+    lines = _converted(run).splitlines(keepends=True)
     (i,) = [i for i, line in enumerate(lines) if marker in line]
     i += offset
     start = 5 * column
@@ -69,9 +75,9 @@ def _record(marker, value, column=0, offset=0):
     return "".join(lines)
 
 
-def _line(marker, text):
+def _line(marker, text, run=RUN):
     """Converted FIN text with the line containing marker replaced by text."""
-    lines = _converted().splitlines(keepends=True)
+    lines = _converted(run).splitlines(keepends=True)
     (i,) = [i for i, line in enumerate(lines) if marker in line]
     lines[i] = text + "\n"
     return "".join(lines)
@@ -178,6 +184,32 @@ REJECTED = [
                  "NLTYPE = 0 is less than 1", id="nltype-zero"),
     pytest.param(lambda: _fin("NSTACK:", 0),
                  "NSTACK = 0 is less than 1", id="nstack-zero"),
+    # the run stacks 6 layers, so the top one is left over
+    pytest.param(lambda: _fin("NSTACK:", 5),
+                 "NSTACK = 5: records follow the last of the stacked layers",
+                 id="nstack-one-too-small"),
+    pytest.param(lambda: _fin("LAY = 1: layer type no. 2", 0),
+                 "Lattice code LAY of layer type 2 = 0 is not 1 or 2",
+                 id="layer-code-zero"),
+    pytest.param(lambda: _fin("LAY = 2: layer type no. 7", 3),
+                 "Lattice code LAY of layer type 7 = 3 is not 1 or 2",
+                 id="layer-code-three"),
+    # p(2x1): NL1 = 2, NL2 = 1; exchanged, both sublattices are the origin
+    pytest.param(lambda: _line("IDEG NL1 NL2", "    2    1    2"),
+                 "NL1 = 1, NL2 = 2 give the same sublattice twice",
+                 id="nl-exchanged"),
+    # p(2x1): vectors at 90 degrees of unequal length
+    pytest.param(lambda: _record("IDEG NL1 NL2", 4),
+                 "IDEG = 4 needs superlattice vectors of equal length enclosing 90",
+                 id="ideg-four-unequal-lengths"),
+    # equal lengths at 120 degrees
+    pytest.param(lambda: _record("IDEG NL1 NL2", 6, run=RUN_CU),
+                 "IDEG = 6 needs superlattice vectors of equal length enclosing 60",
+                 id="ideg-six-wrong-angle"),
+    # equal lengths at 90 degrees
+    pytest.param(lambda: _record("IDEG NL1 NL2", 3, run=RUN_AG),
+                 "IDEG = 3 needs superlattice vectors of equal length enclosing 120",
+                 id="ideg-three-wrong-angle"),
     # the one check that is not in the reader: it fires in the energy loop
     pytest.param(lambda: _line("EI,EF,DE", "     0.10     0.11     1.00   EI,EF,DE"),
                  "TOO LOW ENERGY FOR AVAILABLE PHASE SHIFTS", id="energy-below-phase-shifts"),
@@ -197,15 +229,23 @@ def test_refcalc_rejects_invalid_input(fin, message, tl_root, build_flags, tmp_p
 @pytest.mark.tier1
 @pytest.mark.parametrize("flags", [RELEASE, DEBUG], ids=lambda f: f.name)
 def test_refcalc_rejects_ideg_that_fits_no_sublattice(flags, tl_root, tmp_path):
-    """IDEG = 3 on the p(2x1) lattice of Ir(100)-O is rejected.
+    """IDEG = 4 with a square superlattice on a rectangular substrate is rejected.
 
-    The 120-degree rotation maps the second sublattice onto none, where the
-    legacy code indexed past FLMS in FMAT (a trap in debug builds, changed
-    output in release builds). Both builds are run because only the debug
-    build of the legacy code stops at all. Failing means the check of
+    The input of Ir(100)-O with the substrate (a, 0), (0, 2a) and the
+    superlattice (2a, 0), (0, 2a): the superlattice passes the check of the
+    reader, but the 90-degree rotation maps the second sublattice onto none,
+    where the legacy code indexed past FLMS in FMAT (a trap in debug builds,
+    changed output in release builds). Both builds are run because only the
+    debug build of the legacy code stops at all. Failing means the check of
     SLIND is gone, or reports on another channel."""
-    _assert_rejected(_record("IDEG NL1 NL2", 3, 0), "IDEG = 3 does not fit",
-                     tl_root, flags, tmp_path)
+    fin = _record("IDEG NL1 NL2", 4)
+    for old, new in (("   0.0000   2.7116            ARA2",
+                      "   0.0000   5.4232            ARA2"),
+                     ("   0.0000   2.7116            ARB2",
+                      "   0.0000   5.4232            ARB2")):
+        assert old in fin, old
+        fin = fin.replace(old, new)
+    _assert_rejected(fin, "IDEG = 4 does not fit", tl_root, flags, tmp_path)
 
 
 def _assert_rejected(fin, message, tl_root, build_flags, tmp_path):
@@ -278,6 +318,32 @@ def test_refcalc_reads_new_records_list_directed(style, comment, tl_root, build_
     assert fixed.returncode == 0, fixed.stderr
     assert free.returncode == 0, free.stderr
     assert free.stdout == fixed.stdout
+
+
+@pytest.mark.tier1
+def test_refcalc_accepts_any_comment_after_the_layers(tl_root, build_flags,
+                                                      tmp_path):
+    """The lines after the last stacked layer are comments, if there are any.
+
+    A FIN that ends with the last layer and one with blank and other text
+    lines there give the same run as the FIN with its closing comment.
+    Failing means the check for layer records after the NSTACK-th one
+    rejects a valid input."""
+    base = _converted()
+    layers, closing = base.split("--- end geometrical input")
+    layers = layers[:layers.rindex("\n---") + 1]
+    assert closing and layers.endswith("sublayer 3\n"), layers[-200:]
+    exe = build_program(tl_root, CASE.program, RUN.param, build_flags)
+    results = []
+    for name, text in (("closed", base), ("bare", layers),
+                       ("trailing", layers + "\n   \nend of input\n\n")):
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        (run_dir / "FIN").write_text(text)
+        results.append(run_program(exe, run_dir, run_dir / "FIN", timeout=RUN_TIMEOUT_S))
+    for res in results:
+        assert res.returncode == 0, res.stderr
+        assert res.stdout == results[0].stdout
 
 
 @pytest.mark.tier1

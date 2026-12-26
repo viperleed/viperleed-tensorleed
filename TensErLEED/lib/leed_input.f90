@@ -32,6 +32,15 @@ module leed_input
   !> Range of LMAX: at LMAX = 1 the legacy program is undefined; 18 is the
   !! largest LMAX for which the legacy Clebsch-Gordan tables existed.
   integer, parameter :: lmax_lowest = 2, lmax_highest = 18
+  !> Allowed deviation from 0 of |a|/|b| - 1 and, from cos(2 pi/IDEG), of
+  !! the cosine of the angle between the superlattice vectors a, b for
+  !! IDEG > 2
+  real(sp), parameter :: rotation_tolerance = 5.0e-3_sp
+  !> Two sublattices whose phase factors differ by less (sum of the absolute
+  !! values) are the same one. Duplicates differ only by rounding (below
+  !! 5e-3); true sublattices of an elongated n x 1 cell differ by as little
+  !! as 2 sin(pi/n), 0.042 at n = 149.
+  real(sp), parameter :: same_sublattice_limit = 0.01_sp
 
 contains
 
@@ -71,7 +80,7 @@ contains
 
     character(len=80) :: ps_comment, ps_title
     real(sp) :: atv, ase, workfn
-    real(sp) :: sub_a(2, 2), super_a(2, 2)
+    real(sp) :: sub_a(2, 2), super_a(2, 2), length(2), cosine
     integer :: psfmt, ps_lmax, nel, n_beams, n_output, n_energies
     integer :: record(3), n_cells
     integer :: i, j, k, kk, n_in_set, ienergy, iel, l
@@ -138,6 +147,22 @@ contains
                            // int_text(product(lat%repetitions)) &
                            // " differs from the superlattice/substrate " &
                            // "area ratio " // int_text(n_cells))
+    end if
+    call require_distinct_sublattices(lat)
+    ! a rotation by 360/IDEG must map one superlattice vector onto the other
+    if (lat%symmetry_degree > 2) then
+      length = norm2(super_a, dim=1)
+      cosine = dot_product(super_a(:, 1), super_a(:, 2)) / product(length)
+      if (abs(length(1) / length(2) - 1.0_sp) > rotation_tolerance &
+          .or. abs(cosine - cos(2.0_sp * pi &
+                                / real(lat%symmetry_degree, sp))) &
+               > rotation_tolerance) then
+        call stop_with_error("IDEG = " // int_text(lat%symmetry_degree) &
+                             // " needs superlattice vectors of equal " &
+                             // "length enclosing " &
+                             // int_text(360 / lat%symmetry_degree) &
+                             // " degrees")
+      end if
     end if
 
     ! The beam sets, each as reciprocal-lattice vectors in terms of the
@@ -276,6 +301,39 @@ contains
     call write_end_of_input(out_unit)
   end subroutine read_input
 
+  !> Stop if two of the NL1 * NL2 sublattices i * a + j * b (a, b the
+  !! substrate vectors, i < NL1, j < NL2) have the same phase factors for the
+  !! superlattice reciprocal vectors, as when NL1 and NL2 are exchanged.
+  subroutine require_distinct_sublattices(lat)
+    !> Lattices; uses substrate_vector, superlattice_reciprocal and
+    !! repetitions
+    type(lattice), intent(in) :: lat
+
+    integer :: i, j, k
+    real(sp) :: d(2)
+    complex(sp) :: phase(2)
+
+    ! Two sublattices differ by the phase factors of their difference vector,
+    ! so every difference is checked once: i >= 0, and j > 0 where i = 0.
+    do i = 0, lat%repetitions(1) - 1
+      do j = 1 - lat%repetitions(2), lat%repetitions(2) - 1
+        if (i == 0 .and. j <= 0) cycle
+        d = real(i, sp) * lat%substrate_vector(:, 1) &
+            + real(j, sp) * lat%substrate_vector(:, 2)
+        do k = 1, 2
+          phase(k) = exp(cmplx(0.0_sp, dot_product( &
+                               d, lat%superlattice_reciprocal(:, k)), sp))
+        end do
+        if (sum(abs(phase - 1.0_sp)) < same_sublattice_limit) then
+          call stop_with_error("NL1 = " // int_text(lat%repetitions(1)) &
+                               // ", NL2 = " &
+                               // int_text(lat%repetitions(2)) &
+                               // " give the same sublattice twice")
+        end if
+      end do
+    end do
+  end subroutine require_distinct_sublattices
+
   !> Read the structural information for the reference calculation.
   !!
   !! The arrays are sized by the counts in the input, which also returns the
@@ -283,7 +341,7 @@ contains
   !! subplanes. The first line of each block of the input is a header and
   !! skipped. Lengths are converted from Angstrom to atomic units. The
   !! stacked layers are read from the lowest (index NSTACK) to the top one
-  !! (index 1).
+  !! (index 1). No further layer record may follow the NSTACK layers.
   subroutine read_geometry(unit, out_unit, n_elements, n_sublattices, geom)
     !> Unit to read from
     integer, intent(in) :: unit
@@ -297,6 +355,8 @@ contains
 
     integer :: n_sites, n_layer_types, n_stack
     integer :: isite, iel, iltype, isub, ipos, istack, i
+    integer :: ios, first_field
+    character(len=256) :: line
 
     ! First, read information for different atom types (distinguished by
     ! element, vibrational amplitude, and stoichiometry).
@@ -332,6 +392,11 @@ contains
       associate (layer => geom%layer_types(iltype))
         read (unit, *)
         read (unit, '(I3)') layer%lattice
+        if (layer%lattice /= 1 .and. layer%lattice /= 2) then
+          call stop_with_error("Lattice code LAY of layer type " &
+                               // int_text(iltype) // " = " &
+                               // int_text(layer%lattice) // " is not 1 or 2")
+        end if
         read (unit, '(I3)') layer%n_subplanes
 
         if (layer%n_subplanes <= 0) then
@@ -480,6 +545,19 @@ contains
                                // " not 0 or 1 - please correct!")
         end if
       end associate
+    end do
+
+    ! Only comment lines may follow; a further layer record starts with its
+    ! layer type, a non-zero integer in the first three columns.
+    do
+      read (unit, '(A)', iostat=ios) line
+      if (ios /= 0) exit
+      read (line, '(I3)', iostat=ios) first_field
+      if (ios == 0 .and. first_field /= 0) then
+        call stop_with_error("NSTACK = " // int_text(n_stack) &
+                             // ": records follow the last of the stacked " &
+                             // "layers")
+      end if
     end do
   end subroutine read_geometry
 
