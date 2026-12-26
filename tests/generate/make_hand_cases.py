@@ -73,10 +73,12 @@ stays the same and only the input form differs:
   'Tensor output is required' of the other layers set to 0 and their file
   names removed): run top_E050_L06 only for the top layer (Bravais O),
   run layer3_E050_L06 only for layer 3 (a composite layer, below the layers
-  at which FINAL1 can be called). Every other case requests tensors for all
-  layers, so ANY_TENS of ref-calc (guard of the CYLM call and of ADREF2T)
-  is otherwise never tested with a partial request. The outputs are their
-  own: only the requested T_* files exist.
+  at which FINAL1 can be called), run layers135_E050_L06 for layers 1, 3 and
+  5, i.e. with layers without tensor output between them.
+  Every other case requests tensors for all layers, so ANY_TENS of ref-calc
+  (guard of the CYLM call and of ADREF2T) is otherwise never tested with a
+  partial request. Only the requested T_* files exist; the case names the
+  all-tensor run (tensors_as) whose T_* files they must equal.
 - ag100_bulk2_one_beam: run E045_L06 of ag100_bulk2 at 3 and 4 eV with
   TST = 0.99 and the incident beam at ONE_BEAM_INCIDENCE. Only the specular
   beam enters layer doubling (the one-beam branch, N = 1), and off normal
@@ -446,14 +448,17 @@ def ir100_2x1_o_thick_partial():
     (source_run,), source_inputs = _source_runs("refcalc", source, ["E050_L06"])
     fin = set_first_line_title(source_inputs[source_run["stdin"]], f"tl-test {case}")
     runs, inputs = [], {source_run["param"]: source_inputs[source_run["param"]]}
-    for name, layers in (("top_E050_L06", {1}), ("layer3_E050_L06", {3})):
+    for name, layers in (("top_E050_L06", {1}), ("layer3_E050_L06", {3}),
+                         ("layers135_E050_L06", {1, 3, 5})):
         run = {**source_run, "name": name, "stdin": f"inputs/FIN_{name}"}
         inputs[run["stdin"]] = keep_tensors_of_layers(fin, layers)
         runs.append(run)
     return {"program": "refcalc", "name": case,
             "description": "Ir(100)-(2x1)-O as ir100_2x1_o_thick_oblique with tensor "
-                           "output requested only for the top layer, resp. only for layer 3",
+                           "output requested only for the top layer, only for layer 3, "
+                           "resp. for layers 1, 3 and 5",
             "covers": ["oblique-incidence", "partial-tensors"],
+            "tensors_as": f"{source}/{source_run['name']}",
             "runs": runs, "inputs": inputs}
 
 
@@ -815,7 +820,8 @@ CASES = {f.__name__: f for f in (ir100_2x1_o_unsorted, ir100_2x1_o_thick_oblique
 
 def _write(spec, cases_dir):
     write_case(cases_dir / spec["program"] / spec["name"], HEADER, spec["program"],
-               spec["description"], spec["covers"], spec["runs"], spec["inputs"])
+               spec["description"], spec["covers"], spec["runs"], spec["inputs"],
+               tensors_as=spec.get("tensors_as"))
 
 
 def _differences(spec, derived_root):
