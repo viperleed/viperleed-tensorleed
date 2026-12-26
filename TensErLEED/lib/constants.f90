@@ -19,7 +19,7 @@ module constants
   !> Hartree in eV (HARTREE of the legacy file GLOBAL).
   real(sp), parameter :: hartree = 27.211396_sp
   !> Added to -2*VPI, the imaginary part of the squared wave vector 2E - k**2
-  !> + i*(-2*VPI), before its square root is taken.
+  !! + i*(-2*VPI), before its square root is taken.
   real(sp), parameter :: kappa_offset = 0.000001_sp
   !> Machine accuracy used in matrix inversion routines (MEMACH of GLOBAL).
   real(sp), parameter :: memach = 1.0e-6_sp

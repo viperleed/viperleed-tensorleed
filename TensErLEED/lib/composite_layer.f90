@@ -374,7 +374,8 @@ contains
             gk2 = gkx * gkx + gky * gky
 
             ! Test for the cutoff
-            kprg = sqrt(cmplx(2.0_sp * e - gk2, -2.0_sp * vpi + kappa_offset, sp))
+            kprg = sqrt(cmplx(2.0_sp * e - gk2, &
+                              -2.0_sp * vpi + kappa_offset, sp))
             akp2 = aimag(kprg)
             if (akp2 > tsts) cycle quadrants
             nog = 1
