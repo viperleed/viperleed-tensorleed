@@ -37,7 +37,7 @@ stays the same and only the input form differs:
   and are 0. PSL1 is read but never used; it is set to the number of phase
   shifts per energy. The title line (PAR1) is only printed.
   Run E045_L06_em sets EM = 99 and C5..C8 to non-zero values (EM_HEADER), so
-  the inner potential follows the other formula (ref-calc.f 750-754);
+  the inner potential follows the other formula (ref-calc.f 750-751);
   there is no format-1 equivalent, the outputs are its own.
   Run E045_L06_hartree_energies moves the first energy of each element
   (PS2_FIRST_ENERGIES, eV, from 14.999) to values at which a division by

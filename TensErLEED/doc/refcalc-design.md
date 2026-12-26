@@ -99,8 +99,16 @@ the lattice sums) and `copy_x_matrices` (the copies of the X-matrices) in
 `bravais_layer`; `set_up_composite_layer` (the array sizes and the list of
 site types of a layer) in `composite_layer`; `load_layer_matrices` (the
 matrices of one layer type, from the driver's storage of all of them) in
-`layer_stacking`; and `propagate_to_layer` (the wave field onto a layer with
-tensor output) in `surface_amplitudes`. The routine tests cover them too.
+`layer_stacking`; and `propagate_to_layer` (the wave field onto and from a
+layer of the tensor loop) in `surface_amplitudes`. The routine tests cover
+them too.
+
+After stage 8a the port took over the fix of TensErLEED v2.1.2 (legacy commit
+`5665d3e`): `propagate_to_layer` processes every layer from the second one on
+if tensors of any layer are output (`ANY_TENS`), not only the layers with
+tensor output (`TENS(ISTACK)`). The tensors of a layer below a layer >= 2
+without tensor output change; `fd.out`, `amp.out` and all other tensors do
+not.
 
 ## 2. Target files and modules
 
