@@ -2,12 +2,12 @@
 
 The reference-calculation program `ref-calc` (executable `refcalc`) was, as
 legacy code, the main program `LEED` in `src/ref-calc.f` plus the routine
-library `lib/lib.tleed.f`, both fixed-form, with array sizes from the `PARAM`
-include file. It is now the free-form driver `src/refcalc.f90` plus modules
-in `lib/`; the array sizes still come from `PARAM`. This document fixes where
-each legacy routine and each COMMON block goes in the free-form port, the storage-association tricks of the
-legacy code that the port must keep or undo on purpose, and the conventions
-of the new files.
+library `lib/lib.tleed.f`, both fixed-form, with array sizes from the
+`PARAM` include file. It is now the free-form driver `src/refcalc.f90` plus
+modules in `lib/`; the array sizes still come from `PARAM`. This document
+fixes where each legacy routine and each COMMON block goes in the free-form
+port, the storage-association tricks of the legacy code that the port must
+keep or undo on purpose, and the conventions of the new files.
 
 The port preserves behaviour: `fd.out`, `amp.out`, the tensor files and the
 stdout log keep their format and, within the test tolerances, their values;
@@ -36,36 +36,34 @@ below and switches the driver's calls over to them.
 | 8c | Beam arrays allocated per energy, for the number of beams in use instead of the maximum |
 | 9 | viperleed: for TensErLEED >= 3.0.0, no `PARAM` and no run-time compilation of `ref-calc`; writes the input-only sizes of section 5 into the input |
 
-Stages 1 to 7 and 8a are done; 8b and 8c are pending. `READIN` and `READGEO` live in `leed_input` as
-`read_input` and `read_geometry`, their stdout echo in `leed_output`, and
-the driver copies what they return into its
-`PARAM`-sized arrays, which stage 8b removes. The
-energy-independent setup runs in `angular_coefficients` (`CAA`, `CLM`, the
-`(L,M)` permutations), `atomic_scattering` (`PPP`) and `bravais_layer`
-(`V`, `VL`, `JJS`, from the `lattice` type); the driver keeps its
-`PARAM`-sized arrays for the legacy consumers and passes them to the
-ported routines. The constants of `src/GLOBAL` and `pi` live in
-`constants`; only `delta`'s fixed-form sources still include `GLOBAL`.
+Stages 1 to 7 and 8a are done; 8b and 8c are pending. `READIN` and `READGEO`
+live in `leed_input` as `read_input` and `read_geometry`, their stdout echo
+in `leed_output`, and the driver copies what they return into its
+`PARAM`-sized arrays, which stage 8b removes. The energy-independent setup
+runs in `angular_coefficients` (`CAA`, `CLM`, the `(L,M)` permutations),
+`atomic_scattering` (`PPP`) and `bravais_layer` (`V`, `VL`, `JJS`, from the
+`lattice` type); the driver keeps its `PARAM`-sized arrays for the legacy
+consumers and passes them to the ported routines. The constants of
+`src/GLOBAL` and `pi` live in `constants`; only `delta`'s fixed-form sources
+still include `GLOBAL`.
 
-Stage 4 adds the atomic t-matrices to `atomic_scattering`
-(`atomic_tmatrix`, with `thermal_phase_shifts` and `spherical_bessel` as
-private helpers, and `accumulate_atomic_tmatrix` for the sum over
-elements), `inner_potential_ev` (the driver's real inner potential), the beam selection `select_beams` in `beam_selection`, and in
-`bravais_layer` `lattice_sums`, `spherical_harmonics`, `beams_ylm`,
-`copy_x_matrices` (the driver's copies of the X-matrices) and
-`bravais_layer_matrices` (with `intralayer_matrix` and `matrix_elements` as
-private helpers). The new type `energy_point` (energy, k-parallel,
-imaginary potential) in `leed_types` replaces the blank COMMON of the
-routines of this stage; `TV` and `LMAX` stay plain arguments. `lattice_sum_cutoff` there is the driver's limiting radius of the lattice sums. The routines
-keep the precision and packed buffers of the legacy ones (section 4.2) and
-reproduce their results bit for bit (`tests/tier1/test_refcalc_routines.py`).
+Stage 4 adds the atomic t-matrices to `atomic_scattering` (`atomic_tmatrix`,
+with `thermal_phase_shifts` and `spherical_bessel` as private helpers, and
+`accumulate_atomic_tmatrix` for the sum over elements), the beam selection
+`select_beams` in `beam_selection`, and in `bravais_layer` `lattice_sums`,
+`spherical_harmonics`, `beams_ylm` and `bravais_layer_matrices` (with
+`intralayer_matrix` and `matrix_elements` as private helpers). The new type
+`energy_point` (energy, k-parallel, imaginary potential) in `leed_types`
+replaces the blank COMMON of the routines of this stage; `TV` and `LMAX`
+stay plain arguments. The routines keep the precision and packed buffers of
+the legacy ones (section 4.2) and reproduce their results bit for bit
+(`tests/tier1/test_refcalc_routines.py`).
 
-Stage 5 puts the composite layers into `composite_layer`:
-`sort_subplanes` (`SRTLAY`), `interplanar_propagators` (`GHMAT`),
-`subplane_scattering` (`TAUMAT`), `composite_layer_matrices` (`RTINV_SIMPLE`)
-and `copy_subplane_positions` (`COPYPOS`), with the helpers of the legacy
-routines as private procedures, and the driver's `set_up_composite_layer`
-(the array sizes and the list of site types of a layer). `/MPT/` and `/MFB/` are gone: their members
+Stage 5 puts the composite layers into `composite_layer`: `sort_subplanes`
+(`SRTLAY`), `interplanar_propagators` (`GHMAT`), `subplane_scattering`
+(`TAUMAT`), `composite_layer_matrices` (`RTINV_SIMPLE`) and
+`copy_subplane_positions` (`COPYPOS`), with the helpers of the legacy
+routines as private procedures. `/MPT/` and `/MFB/` are gone: their members
 are arguments. `beams_ylm` also serves `composite_layer_matrices` and the
 driver's call before `FINAL1`, so the legacy `BEAMS_YLM` and `SPHRM_MOD`
 left `lib/lib.tleed.f`. The same tests cover them.
@@ -73,31 +71,36 @@ left `lib/lib.tleed.f`. The same tests cover them.
 Stage 6 puts the bulk and the layer stacking into `layer_stacking`:
 `layer_doubling` (`SUBRAS_BLAS`, with `doubling_step`, `TLRTA_BLAS`, as a
 private helper), `combine_bulk_layers` (`DBLGAS_MOD`) and `stack_layer`
-(`DBGT_MOD`); the plane-wave propagators of the three come from one
-private procedure. They take an `energy_point`, and `layer_doubling` the
-`control` type for `EPS` and `LITER`; the matrices stay packed buffers
-(section 4.2). `load_layer_matrices` takes the matrices of one layer type
-from the driver's storage of all of them. The routine tests of
-`tests/tier1/test_refcalc_routines.py` cover them.
+(`DBGT_MOD`); the plane-wave propagators of the three come from one private
+procedure. They take an `energy_point`, and `layer_doubling` the `control`
+type for `EPS` and `LITER`; the matrices stay packed buffers (section 4.2).
+The routine tests of `tests/tier1/test_refcalc_routines.py` cover them.
 
 Stage 7 puts the top layer and everything after it into three modules.
 `surface_amplitudes` holds `top_layer_propagators`
 (`GET_TOPLAY_PROPAGATORS`, on top of `plane_wave_propagators` of
-`layer_stacking`), `top_layer_multiple_scattering`
-(`GET_TOPLAY_MULTSCATT`), `top_layer_amplitudes` (`ADREF2T`),
-`multiply_amplitudes` (`MULTAMP_OPT`), `propagate_to_layer` (the wave
-field onto a layer with tensor output), the intensities
-`beam_intensities` (`RINT_SIMPLE`), the selection
-`output_beam_amplitudes` of the amplitudes that the tensor files hold
-(part of `OUTXIST`), and the tensor amplitudes
-`bravais_layer_amplitudes` (`FINAL1`, with `ZGE` and `ZTU` as private
-helpers) and `sublayer_amplitudes` (`FINALOV`). `beam_selection` gains
-`prepare_exit_beam` (`DECIDE`), `exit_beam_index` (the search of the
-current beam in the beam set), and the driver's `correct_beam_limit` (of
-`TST`) and `parallel_momenta` (of the incident and output beams), and `leed_output` the writers of
-`fd.out`, `amp.out` and the tensor files. The routine tests cover the
-computing routines, and `lib/lib.tleed.f` holds no routine that `ref-calc`
-calls.
+`layer_stacking`), `top_layer_multiple_scattering` (`GET_TOPLAY_MULTSCATT`),
+`top_layer_amplitudes` (`ADREF2T`), `multiply_amplitudes` (`MULTAMP_OPT`),
+the intensities `beam_intensities` (`RINT_SIMPLE`), the selection
+`output_beam_amplitudes` of the amplitudes that the tensor files hold (part
+of `OUTXIST`), and the tensor amplitudes `bravais_layer_amplitudes`
+(`FINAL1`, with `ZGE` and `ZTU` as private helpers) and
+`sublayer_amplitudes` (`FINALOV`). `beam_selection` gains
+`prepare_exit_beam` (`DECIDE`), and `leed_output` the writers of `fd.out`,
+`amp.out` and the tensor files. The routine tests cover the computing
+routines, and `lib/lib.tleed.f` holds no routine that `ref-calc` calls.
+
+Stage 8a turns pieces of the driver into routines of those modules:
+`inner_potential_ev` (the real inner potential) in `atomic_scattering`;
+`correct_beam_limit` (of `TST`), `parallel_momenta` (of the incident and
+output beams) and `exit_beam_index` (the search of the current beam in the
+beam set) in `beam_selection`; `lattice_sum_cutoff` (the limiting radius of
+the lattice sums) and `copy_x_matrices` (the copies of the X-matrices) in
+`bravais_layer`; `set_up_composite_layer` (the array sizes and the list of
+site types of a layer) in `composite_layer`; `load_layer_matrices` (the
+matrices of one layer type, from the driver's storage of all of them) in
+`layer_stacking`; and `propagate_to_layer` (the wave field onto a layer with
+tensor output) in `surface_amplitudes`. The routine tests cover them too.
 
 ## 2. Target files and modules
 
@@ -112,12 +115,12 @@ Makefile in dependency order (modules first).
 | `lib/leed_input.f90` | `leed_input` | reader: parses the input on stdin into `leed_types` | 2 |
 | `lib/leed_output.f90` | `leed_output` | writer: stdout log, `fd.out`, `amp.out`, tensor files | created 2 (input echo), files 7, done |
 | `lib/angular_coefficients.f90` | `angular_coefficients` | Clebsch-Gordan/Gaunt coefficients, factorials, index tables | 3 |
-| `lib/atomic_scattering.f90` | `atomic_scattering` | phase shifts to temperature-dependent atomic t-matrices; real part of the inner potential | 3 (`CPPP`), 4, done |
-| `lib/beam_selection.f90` | `beam_selection` | beams in use at an energy; exit-beam bookkeeping of the tensor loop | 4, done (`select_beams`), 7, done (`prepare_exit_beam`); `correct_beam_limit`, `parallel_momenta` |
-| `lib/bravais_layer.f90` | `bravais_layer` | lattice sums and reflection/transmission of Bravais layers | 3 (`SLIND`), 4, done |
-| `lib/composite_layer.f90` | `composite_layer` | Beeby inversion for composite layers, interlayer propagators, tensor storage | 5, done |
-| `lib/layer_stacking.f90` | `layer_stacking` | layer doubling for the bulk, stacking of the layers above it | 6, done |
-| `lib/surface_amplitudes.f90` | `surface_amplitudes` | top layer, outgoing amplitudes, intensities, tensor amplitudes | 7, done |
+| `lib/atomic_scattering.f90` | `atomic_scattering` | phase shifts to temperature-dependent atomic t-matrices; real part of the inner potential | 3 (`CPPP`), 4, done; 8a, done (`inner_potential_ev`) |
+| `lib/beam_selection.f90` | `beam_selection` | beams in use at an energy; exit-beam bookkeeping of the tensor loop | 4, done (`select_beams`), 7, done (`prepare_exit_beam`); 8a, done (`correct_beam_limit`, `parallel_momenta`, `exit_beam_index`) |
+| `lib/bravais_layer.f90` | `bravais_layer` | lattice sums and reflection/transmission of Bravais layers | 3 (`SLIND`), 4, done; 8a, done (`lattice_sum_cutoff`, `copy_x_matrices`) |
+| `lib/composite_layer.f90` | `composite_layer` | Beeby inversion for composite layers, interlayer propagators, tensor storage | 5, done; 8a, done (`set_up_composite_layer`) |
+| `lib/layer_stacking.f90` | `layer_stacking` | layer doubling for the bulk, stacking of the layers above it | 6, done; 8a, done (`load_layer_matrices`) |
+| `lib/surface_amplitudes.f90` | `surface_amplitudes` | top layer, outgoing amplitudes, intensities, tensor amplitudes | 7, done; 8a, done (`propagate_to_layer`) |
 | `src/param_sizes.f` | `param_sizes` | the `PARAM` sizes as a module for the driver; fixed form, because `PARAM` is fixed-form source | 8a, removed in 8b |
 | `src/refcalc.f90` | program `refcalc` | free-form driver; replaced the legacy `src/ref-calc.f` | 8a, done |
 
@@ -405,13 +408,14 @@ change.
 
 ## 6. Conventions for the new files
 
-- **Standard and headers.** New files are free-form Fortran 2018 and
-  compile with `-std=f2018` (`STD_FFLAGS` in the Makefile;
-  `tests/unit/test_makefile.py` checks every free-form file the Makefile lists); the
-  fixed-form `src/param_sizes.f` is exempt, as are `delta`'s sources,
-  `lib/lib.tleed.f` among them. Each file starts with a Doxygen
-  `\file`/`\brief` header as in `lib/kinds.f90`; history and attribution comments of the ported legacy routines move with
-  them. Headers do not claim a language version ("Fortran 90 version").
+- **Standard and headers.** New files are free-form Fortran 2018 and compile
+  with `-std=f2018` (`STD_FFLAGS` in the Makefile;
+  `tests/unit/test_makefile.py` checks every free-form file the Makefile
+  lists); the fixed-form `src/param_sizes.f` is exempt, as are `delta`'s
+  sources, `lib/lib.tleed.f` among them. Each file starts with a Doxygen
+  `\file`/`\brief` header as in `lib/kinds.f90`; history and attribution
+  comments of the ported legacy routines move with them. Headers do not
+  claim a language version ("Fortran 90 version").
 - **Kinds.** Every real and complex uses `sp` or `dp` from `kinds`; legacy
   default `REAL`/`COMPLEX` become `sp`, `REAL*8`/`COMPLEX*16` become `dp`.
   `lib/kinds.f90` is identical to `module kinds` in `lib/rfacsb.f90`
