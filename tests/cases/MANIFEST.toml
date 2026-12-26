@@ -27,6 +27,7 @@ refcalc = [
     "ag100_oblique/E141_L08",
     "ag100_oblique/E210_L09",
     "ag100_oblique/E138-147_L08",
+    "ag100_oblique_partial/layer5_E138-147_L08",
     "cu111/E050_L05",
     "cu111/E098_L06",
     "cu111/E140_L07",

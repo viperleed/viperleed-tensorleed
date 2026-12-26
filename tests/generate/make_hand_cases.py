@@ -75,10 +75,15 @@ stays the same and only the input form differs:
   run layer3_E050_L06 only for layer 3 (a composite layer, below the layers
   at which FINAL1 can be called), run layers135_E050_L06 for layers 1, 3 and
   5, i.e. with layers without tensor output between them.
-  Every other case requests tensors for all layers, so ANY_TENS of ref-calc
-  (guard of the CYLM call and of ADREF2T) is otherwise never tested with a
-  partial request. Only the requested T_* files exist; the case names the
+  Every other case except ag100_oblique_partial requests tensors for all
+  layers, so ANY_TENS of ref-calc (guard of the CYLM call and of ADREF2T) is
+  otherwise never tested with a partial request. Only the requested T_* files exist; the case names the
   all-tensor run (tensors_as) whose T_* files they must equal.
+- ag100_oblique_partial: run E138-147_L08 of ag100_oblique with tensor output
+  requested only for layer 5, the last one of the stack (edited as
+  ir100_2x1_o_thick_partial). The wave field has to pass three adjacent
+  Bravais layers without tensor output below the first layer, at each of
+  four energies. T_5 must equal that of the all-tensor run (tensors_as).
 - ag100_bulk2_one_beam: run E045_L06 of ag100_bulk2 at 3 and 4 eV with
   TST = 0.99 and the incident beam at ONE_BEAM_INCIDENCE. Only the specular
   beam enters layer doubling (the one-beam branch, N = 1), and off normal
@@ -462,6 +467,24 @@ def ir100_2x1_o_thick_partial():
             "runs": runs, "inputs": inputs}
 
 
+def ag100_oblique_partial():
+    """Spec of ag100_oblique_partial: tensors for only the last stack layer."""
+    case, source = "ag100_oblique_partial", "ag100_oblique"
+    (source_run,), source_inputs = _source_runs("refcalc", source, ["E138-147_L08"])
+    fin = set_first_line_title(source_inputs[source_run["stdin"]], f"tl-test {case}")
+    name = f"layer5_{source_run['name']}"
+    run = {**source_run, "name": name, "stdin": f"inputs/FIN_{name}"}
+    return {"program": "refcalc", "name": case,
+            "description": "Ag(100) as ag100_oblique with tensor output requested only "
+                           "for layer 5, the last one",
+            "covers": ["bravais", "oblique-incidence", "several-energies",
+                       "partial-tensors"],
+            "tensors_as": f"{source}/{source_run['name']}",
+            "runs": [run],
+            "inputs": {run["stdin"]: keep_tensors_of_layers(fin, {5}),
+                       run["param"]: source_inputs[run["param"]]}}
+
+
 def ag100_bulk2_one_beam():
     """Spec of ag100_bulk2_one_beam: one beam at oblique incidence."""
     case, source = "ag100_bulk2_one_beam", "ag100_bulk2"
@@ -812,7 +835,8 @@ def ag100_input_forms():
 
 
 CASES = {f.__name__: f for f in (ir100_2x1_o_unsorted, ir100_2x1_o_thick_oblique,
-                                 ir100_2x1_o_thick_partial, ag100_psformat2,
+                                 ir100_2x1_o_thick_partial, ag100_oblique_partial,
+                                 ag100_psformat2,
                                  ag100_input_forms, ag100_bulk2_one_beam,
                                  ag100_rfactor_hand,
                                  ag100_rfactor_params, ag100_rfactor_beams)}
