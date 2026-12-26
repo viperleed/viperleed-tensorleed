@@ -85,7 +85,7 @@ module leed_types
     !! criterion; ASB. Only the first component is set: from the
     !! bulk unit if a bulk calculation is required, and by any stacked layer
     !! with a smaller first interlayer component.
-    real(sp) :: min_distance_vector(3)
+    real(sp) :: min_distance_vector(3) = 0.0_sp
     !> Layers on top of the bulk; index 1 is the top layer; (LTYPE, LDIST,
     !! TENS, LAYFILE).
     type(stacked_layer), allocatable :: stack(:)

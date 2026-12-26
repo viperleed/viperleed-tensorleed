@@ -673,7 +673,8 @@ contains
     call x_tables(lmax, clm, lx, lxi, lt, lxm)
     allocate(caa(ncaa))
     call composite_layer_coefficients(lmax, caa)
-    call copy_subplane_positions(pos, subpos, nltype, nnsub, nlay, iltype)
+    call copy_subplane_positions(pos, transpose(subpos(iltype, :nlay, :)), &
+                                 nlay)
 
     lay = layt
     lm = l1

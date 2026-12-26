@@ -1109,13 +1109,12 @@ contains
     end do
   end subroutine harmonics_table
 
-  !> Copies the positions of the subplanes of layer type iltype out of the
-  !! array of all composite layer types (legacy COPYPOS), so that the
-  !! dimensions are those of composite_layer_matrices.
-  subroutine copy_subplane_positions(pos, subpos, nltype, nnsub, nlay, iltype)
-    integer, intent(in) :: nltype, nnsub, nlay, iltype
-    !> Positions of the subplanes of all layer types.
-    real(sp), intent(in) :: subpos(nltype, nnsub, 3)
+  !> Reorders the positions of the subplanes of a composite layer type (legacy
+  !! COPYPOS) to the array of composite_layer_matrices, subplane index first.
+  subroutine copy_subplane_positions(pos, subplane_position, nlay)
+    integer, intent(in) :: nlay
+    !> Positions of the subplanes of the layer type, coordinate index first.
+    real(sp), intent(in) :: subplane_position(3, nlay)
     !> Positions of the subplanes of the layer type.
     real(sp), intent(out) :: pos(nlay, 3)
 
@@ -1123,7 +1122,7 @@ contains
 
     do ipos = 1, 3
       do ilay = 1, nlay
-        pos(ilay, ipos) = subpos(iltype, ilay, ipos)
+        pos(ilay, ipos) = subplane_position(ipos, ilay)
       end do
     end do
   end subroutine copy_subplane_positions
