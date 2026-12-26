@@ -8,6 +8,7 @@ name = "E050_L05"
 stdin = "inputs/FIN_E050_L05"
 param = "inputs/PARAM_L05"
 outputs = ["fd.out", "amp.out", "T_*", "stdout.exact"]
+poison_heap = true
 
 [[runs]]
 name = "E098_L06"

@@ -817,7 +817,7 @@ def ag100_input_forms():
             set_param(set_param(param_e045, "MNPUN", n), "MNT0", n))
     add("E045_L06_asbulk_small", asbulk(fin_e045), param_e045)
     add("E045_L06_tslab1_asbulk_small", set_fin_line(asbulk(fin_e045), "TSLAB", "  1"),
-        param_e045,
+        param_e045, poison_heap=True,
         no_debug=["TSLAB = 1 leaves ASB(1) unset; ref-calc.f divides by AMIN1(ASB(1),",
                   "ASA(1)) (legacy ref-calc.f:680, SIGFPE in the debug build)."])
     add("E045-047_L06_ef_on_grid",
