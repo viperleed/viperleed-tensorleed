@@ -970,10 +970,10 @@ contains
 
   !> The waves onto and from a layer of the stack.
   subroutine propagate_to_layer_case()
-    integer :: n, mknt, istack, tens
+    integer :: n, mknt, istack, any_tens
     complex(sp), allocatable :: efscam(:), efscap(:), aplus(:), aminus(:), adown(:)
 
-    read(5, *) n, mknt, istack, tens
+    read(5, *) n, mknt, istack, any_tens
     allocate(efscam(mknt * mknt), efscap(mknt * mknt), aplus(mknt), &
              aminus(mknt), adown(mknt))
     call load_matrix(efscam, n)
@@ -981,8 +981,8 @@ contains
     call read_complexes(aplus)
     call read_complexes(aminus)
     call read_complexes(adown)
-    call propagate_to_layer(istack, tens, n, mknt, efscam, efscap, aplus, &
-                            aminus, adown)
+    call propagate_to_layer(istack, any_tens, n, mknt, efscam, efscap, &
+                            aplus, aminus, adown)
     call write_complex('APLUS', aplus)
     call write_complex('AMINUS', aminus)
     call write_complex('ADOWN', adown)

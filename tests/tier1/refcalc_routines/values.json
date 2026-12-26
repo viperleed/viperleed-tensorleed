@@ -1,5 +1,5 @@
 {
- "source": "legacy lib/lib.tleed.f at aa56296, GNU Fortran (Ubuntu 15.2.0-16ubuntu1) 15.2.0, flags -O2 and -O0 (identical)",
+ "source": "legacy lib/lib.tleed.f at 5665d3e, GNU Fortran (Ubuntu 15.2.0-16ubuntu1) 15.2.0, flags -O2 and -O0 (identical)",
  "cases": [
   {
    "id": "angular_lmax02",
@@ -62294,7 +62294,7 @@
   },
   {
    "id": "propl_top_layer",
-   "covers": "the tensor loop of ref-calc.f, the top layer with tensor output",
+   "covers": "the tensor loop of ref-calc.f, the top layer, tensors requested",
    "stdin": [
     "PROPL",
     "5 7 1 1",
@@ -62509,7 +62509,7 @@
   },
   {
    "id": "propl_no_tensor",
-   "covers": "the tensor loop of ref-calc.f, the second layer without tensor output",
+   "covers": "the tensor loop of ref-calc.f, the second layer, no tensor requested",
    "stdin": [
     "PROPL",
     "5 7 2 0",
@@ -62723,8 +62723,8 @@
    }
   },
   {
-   "id": "propl_tensor_layer",
-   "covers": "the tensor loop of ref-calc.f, the third layer with tensor output",
+   "id": "propl_deeper_layer",
+   "covers": "the tensor loop of ref-calc.f, the third layer, tensors requested",
    "stdin": [
     "PROPL",
     "5 7 3 1",

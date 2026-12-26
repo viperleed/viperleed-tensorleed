@@ -219,16 +219,16 @@ contains
   end subroutine multiply_amplitudes
 
   !> The plane waves incident on a layer of the stack from above and from
-  !! below, for the tensors of that layer. Only layers from the second one
-  !! on that have tensor output are processed; all arguments are left as
-  !! they are otherwise. As in the legacy program, adown is therefore not
-  !! advanced through a layer without tensor output.
-  subroutine propagate_to_layer(istack, tens, n, mknt, efscam, efscap, &
+  !! below, for the tensors of that layer. If tensors of any layer are
+  !! output, every layer from the second one on is processed, also those
+  !! without tensor output: a tensor layer below them needs adown advanced
+  !! through them. All arguments are left as they are otherwise.
+  subroutine propagate_to_layer(istack, any_tens, n, mknt, efscam, efscap, &
                                 aplus, aminus, adown)
     !> Position of the layer in the stack, counted from the top.
     integer, intent(in) :: istack
-    !> 1 if tensors of this layer are output.
-    integer, intent(in) :: tens
+    !> 1 if tensors of any layer of the stack are output.
+    integer, intent(in) :: any_tens
     !> Number of beams, and size of the amplitude arrays.
     integer, intent(in) :: n, mknt
     !> Effective scattering matrices of the layer: reflection and
@@ -240,7 +240,7 @@ contains
     !! down from it.
     complex(sp), intent(inout) :: adown(mknt)
 
-    if (istack >= 2 .and. tens == 1) then
+    if (istack >= 2 .and. any_tens == 1) then
       aplus = adown
       call multiply_amplitudes(aplus, aminus, efscam, n)
       call multiply_amplitudes(aplus, adown, efscap, n)

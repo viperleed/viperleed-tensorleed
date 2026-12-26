@@ -17,7 +17,8 @@ import shutil
 from .baseline_tree import GeneratorError
 
 
-def write_case(case_dir, header, program, description, covers, runs, inputs):
+def write_case(case_dir, header, program, description, covers, runs, inputs,
+               tensors_as=None):
     """Write case_dir/case.toml and the input files, replacing case_dir/inputs.
 
     runs: dicts with name, stdin, param, outputs and optionally files
@@ -26,6 +27,7 @@ def write_case(case_dir, header, program, description, covers, runs, inputs):
     run is not run in the debug build) and poison_heap (True: poison_heap =
     true, the run is repeated with a poisoned heap); inputs: {path: text}. Paths are
     relative to case_dir.
+    tensors_as ("case/run"), if given, is written as the case-level key.
     """
     if (case_dir / "inputs").exists():
         shutil.rmtree(case_dir / "inputs")
@@ -33,7 +35,10 @@ def write_case(case_dir, header, program, description, covers, runs, inputs):
     for path, text in inputs.items():
         (case_dir / path).write_text(text)
     toml = [header, f'program = "{program}"', f'description = "{description}"',
-            "covers = [" + ", ".join(f'"{c}"' for c in covers) + "]", ""]
+            "covers = [" + ", ".join(f'"{c}"' for c in covers) + "]"]
+    if tensors_as:
+        toml.append(f'tensors_as = "{tensors_as}"')
+    toml.append("")
     for run in runs:
         toml += ["[[runs]]", f'name = "{run["name"]}"', f'stdin = "{run["stdin"]}"',
                  f'param = "{run["param"]}"']

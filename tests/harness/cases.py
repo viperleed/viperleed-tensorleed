@@ -4,6 +4,8 @@ case.toml:
     program = "refcalc" | "rfactor"
     description = "..."       # informative only, not loaded
     covers = ["code path", ...]  # informative only, not loaded
+    tensors_as = "case/run"   # optional; the T_* files of every run of this
+                              # case equal those of that all-tensor run
     [[runs]]
     name = "..."              # expected outputs live in expected/<name>/
     stdin = "inputs/..."      # file fed to the program on stdin
@@ -67,6 +69,7 @@ class Case:
     path: Path
     program: str
     runs: list
+    tensors_as: str | None = None  # "case/run" with the same T_* files
 
 
 class CaseError(ValueError):
@@ -88,7 +91,7 @@ def _load_case(case_dir):
             debug=r.get("debug", True),
             poison_heap=r.get("poison_heap", False),
         ))
-    return Case(case_dir.name, case_dir, data["program"], runs)
+    return Case(case_dir.name, case_dir, data["program"], runs, data.get("tensors_as"))
 
 
 def load_cases_from(root, kind):
