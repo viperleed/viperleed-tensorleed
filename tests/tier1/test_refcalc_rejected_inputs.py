@@ -7,7 +7,9 @@ ag100_psformat2/E045_L06 for the checks of phase-shift format 2), or one size
 in its PARAM, so that exactly one check fires (all in the reader, except the
 energy range, which is checked in the energy loop), runs refcalc and checks
 that it stops with a non-zero exit code and the check's message on stderr,
-and that the message is not on stdout.
+and that the message is not on stdout. The check of a negative EM (format 2
+only) is the exception: it prints its message on stdout and stops with exit
+code 0, as in the legacy program.
 """
 
 __authors__ = (
@@ -204,6 +206,26 @@ def test_refcalc_rejects_wrong_number_of_elements_in_psformat2(tl_root, build_fl
     _assert_rejected(RUN_PS2.param, _fin("NEL", 3, run=RUN_PS2), None,
                      "NEL from phaseshift file not consistent with MNEL",
                      tl_root, build_flags, tmp_path)
+
+
+@pytest.mark.tier1
+def test_refcalc_stops_on_negative_em(tl_root, build_flags, tmp_path):
+    """A negative EM in a phase-shift file of format 2 stops the run.
+
+    The stop is in the energy loop, before the first energy is computed.
+    Failing means the run goes on with a negative EM."""
+    lines = _converted(RUN_PS2).splitlines(keepends=True)
+    # the format-2 header PSL1, EM, C1..C8 follows the title of the phase shifts
+    (title,) = [i for i, line in enumerate(lines) if "Rundgren_v1.7 layout" in line]
+    header = lines[title + 1]
+    assert float(header[6:14]) == 0.0, header
+    lines[title + 1] = header[:6] + f"{-99.0:8.2f}" + header[14:]
+    (tmp_path / "FIN").write_text("".join(lines))
+    exe = build_program(tl_root, CASE.program, RUN_PS2.param, build_flags)
+    res = run_program(exe, tmp_path, tmp_path / "FIN", timeout=RUN_TIMEOUT_S)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.rstrip().endswith("negative kinetic energy EM? Please correct!"), (
+        res.stdout[-500:])
 
 
 def _assert_rejected(param_file, fin, param, message, tl_root, build_flags, tmp_path):
