@@ -162,9 +162,9 @@ def test_baseline_needs_param(baseline_tl_root):
 
 
 def test_needs_param_follows_the_makefile(tl_root):
-    """In the tree under test, refcalc needs PARAM and rfactor does not, as the
-    sources its Makefile lists for each program show."""
-    assert needs_param(tl_root, "refcalc") and not needs_param(tl_root, "rfactor")
+    """In the tree under test neither program needs PARAM, as the sources its
+    Makefile lists for each program show."""
+    assert not needs_param(tl_root, "refcalc") and not needs_param(tl_root, "rfactor")
 
 
 def test_makefile_without_source_list_raises(make_tree):

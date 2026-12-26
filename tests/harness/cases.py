@@ -268,9 +268,8 @@ def run_stdin(case, run, tl_root, workdir):
     """The file to feed a run of the tree tl_root on stdin.
 
     run.stdin, except for a ref-calc that reads the TL >= 3.0.0 FIN: then a
-    converted copy of it, written into workdir with the values of the run's
-    PARAM (for any PARAM the run is built with: IDEG, NL1, NL2, NPUN and
-    NPSI are the same in the case's and the variants of it).
+    converted copy of it, written into workdir with IDEG, NL1, NL2, NPUN and
+    NPSI from the run's PARAM.
     """
     if case.program == "refcalc" and reads_converted_fin(tl_root):
         path = Path(workdir) / ".stdin"

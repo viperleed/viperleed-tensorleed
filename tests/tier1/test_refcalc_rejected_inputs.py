@@ -3,10 +3,9 @@
 The inputs are the converted FINs (TL >= 3.0.0 layout) of the cases; the
 tests skip for a tree whose ref-calc does not read that layout.
 Each test corrupts one value of the input of ir100_2x1_o/E050_L06 (or of
-ag100_psformat2/E045_L06 for the checks of phase-shift format 2), or one size
-in its PARAM, so that exactly one check fires (in the reader, in the driver's
-comparison of the reader's sizes with PARAM, or, for the energy range, in
-the energy loop), runs refcalc and checks
+ag100_psformat2/E045_L06 for the checks of phase-shift format 2), so that
+exactly one check fires (in the reader or, for the energy range, in the
+energy loop), runs refcalc and checks
 that it stops with a non-zero exit code and the check's message on stderr,
 and that the message is not on stdout. The check of a negative EM (format 2
 only) is the exception: it prints its message on stdout and stops with exit
@@ -77,145 +76,81 @@ def _line(marker, text):
     return "".join(lines)
 
 
-def _param(old, new):
-    """PARAM text with the one occurrence of old replaced by new."""
-    text = RUN.param.read_text()
-    assert text.count(old) == 1, f"{old!r} not found once in PARAM"
-    return text.replace(old, new)
-
-
-# (id, FIN text, PARAM text or None, message that must be on stderr)
+# (id, FIN text, message that must be on stderr)
 REJECTED = [
-    pytest.param(_converted,
-                 lambda: _param("MNSITE  = 3", "MNSITE  = 4"),
-                 "NSITE .ne. MNSITE", id="nsite"),
-    pytest.param(_converted,
-                 lambda: _param("MNLTYPE = 7", "MNLTYPE = 8"),
-                 "NLTYPE .ne. MNLTYPE", id="nltype"),
-    pytest.param(_converted,
-                 lambda: _param("MNSUB   = 3", "MNSUB   = 1"),
-                 "Number of subplanes in layer type 1 exceeds dimension MNSUB",
-                 id="nsub-above-mnsub"),
-    pytest.param(lambda: _fin("number of Bravais sublayers in layer 2", 0), None,
+    pytest.param(lambda: _fin("number of Bravais sublayers in layer 2", 0),
                  "Number of subplanes in layer type 2 less than 1",
                  id="nsub-zero"),
     # NSITE = 2 differs from NEL = 4 here, so the bound cannot be mistaken
     pytest.param(lambda: _fin("Atom N=2 (Ag)", 3, run=RUN_MIX),
-                 lambda: RUN_MIX.param.read_text(),
                  "Site type 3 in sublayer 1 of layer 2: No such site defined",
                  id="site-type-above-nsite"),
-    pytest.param(lambda: _fin("Atom N=2 (Ir)", 0), None,
+    pytest.param(lambda: _fin("Atom N=2 (Ir)", 0),
                  "Site type 0 in sublayer 2 of layer 1: No such site defined",
                  id="site-type-zero"),
-    pytest.param(_converted,
-                 lambda: _param("MNBRAV  = 1", "MNBRAV  = 2"),
-                 "Number of Bravais layers in actual input does not match "
-                 "dimension MNBRAV", id="nbrav"),
-    pytest.param(lambda: _fin("top layer of bulk unit", 0), None,
+    pytest.param(lambda: _fin("top layer of bulk unit", 0),
                  "Top bulk layer is illegal layer type", id="toplayb-zero"),
-    pytest.param(lambda: _fin("top layer of bulk unit", 8), None,
+    pytest.param(lambda: _fin("top layer of bulk unit", 8),
                  "Top bulk layer is illegal layer type", id="toplayb-above-nltype"),
-    pytest.param(lambda: _fin("bottom layer of bulk unit", 0), None,
+    pytest.param(lambda: _fin("bottom layer of bulk unit", 0),
                  "Bottom bulk layer is illegal layer type", id="botlayb-zero"),
-    pytest.param(lambda: _fin("bottom layer of bulk unit", 8), None,
+    pytest.param(lambda: _fin("bottom layer of bulk unit", 8),
                  "Bottom bulk layer is illegal layer type", id="botlayb-above-nltype"),
-    pytest.param(lambda: _fin("TSLAB =", 2), None,
+    pytest.param(lambda: _fin("TSLAB =", 2),
                  "TSLAB should be 0 or 1", id="tslab"),
-    pytest.param(lambda: _fin("NSTACK:", 5), None,
-                 "NSTACK .ne. MNSTACK", id="nstack"),
-    pytest.param(lambda: _fin("layer 6: layer type 6", 0), None,
+    pytest.param(lambda: _fin("layer 6: layer type 6", 0),
                  "Stacked layer number 6 has illegal layer type", id="ltype-zero"),
-    pytest.param(lambda: _fin("layer 6: layer type 6", 8), None,
+    pytest.param(lambda: _fin("layer 6: layer type 6", 8),
                  "Stacked layer number 6 has illegal layer type", id="ltype-above-nltype"),
-    pytest.param(lambda: _fin("LAY = 1: layer type no. 6", 2), None,
+    pytest.param(lambda: _fin("LAY = 1: layer type no. 6", 2),
                  "Tensor LEED is currently not possible for a substrate type layer",
                  id="tensor-substrate-layer-with-superlattice"),
-    pytest.param(lambda: _fin("TENSOR_OUTPUT", 2), None,
+    pytest.param(lambda: _fin("TENSOR_OUTPUT", 2),
                  "Tensor LEED flag for layer 6 not 0 or 1", id="tensor-flag"),
-    pytest.param(_converted,
-                 lambda: _param("MKNBS = 2", "MKNBS = 3"),
-                 "Number of beam sets, MKNBS, differs from number of "
-                 "sublattices", id="nl-neq-knbs"),
-    pytest.param(_converted,
-                 lambda: _param("MKNT =  85", "MKNT =  86"),
-                 "Number of beams in full dynamic beam list, 85 is "
-                 "inconsistent with dimension MKNT = 86", id="knt"),
-    pytest.param(lambda: _record("IDEG NL1 NL2", 3, 0), None,
-                 "IDEG = 3 in the input differs from MIDEG = 2 in PARAM", id="ideg"),
-    pytest.param(_converted,
-                 lambda: _param("MNL1=2", "MNL1=4"),
-                 "NL1 = 2 in the input differs from MNL1 = 4 in PARAM", id="nl1"),
-    pytest.param(_converted,
-                 lambda: _param("MNL2=1", "MNL2=2"),
-                 "NL2 = 1 in the input differs from MNL2 = 2 in PARAM", id="nl2"),
-    pytest.param(lambda: _record("NPUN (TL", 11), None,
-                 "NPUN = 11 in the input differs from MNPUN = 12 in PARAM", id="npun"),
-    pytest.param(lambda: _record("NPSI (TL", 43), None,
-                 "NPSI = 43 in the input differs from MNPSI = 44 in PARAM", id="npsi"),
     # A record with a value missing is not completed from the next line
-    pytest.param(lambda: _line("IDEG NL1 NL2", "    2    2"), None,
+    pytest.param(lambda: _line("IDEG NL1 NL2", "    2    2"),
                  "The record of IDEG, NL1, NL2 needs 3 integer(s)", id="ideg-record-short"),
-    pytest.param(lambda: _line("IDEG NL1 NL2", "    2    2   IDEG NL1, NL2 missing"), None,
+    pytest.param(lambda: _line("IDEG NL1 NL2", "    2    2   IDEG NL1, NL2 missing"),
                  "The record of IDEG, NL1, NL2 needs 3 integer(s)",
                  id="ideg-record-short-comment"),
-    pytest.param(lambda: _line("NPUN (TL", ""), None,
+    pytest.param(lambda: _line("NPUN (TL", ""),
                  "The record of NPUN needs 1 integer(s)", id="npun-record-short"),
-    pytest.param(lambda: _line("NPUN (TL", "     NPUN missing"), None,
+    pytest.param(lambda: _line("NPUN (TL", "     NPUN missing"),
                  "The record of NPUN needs 1 integer(s)", id="npun-record-short-comment"),
-    pytest.param(lambda: _line("NPSI (TL", ""), None,
+    pytest.param(lambda: _line("NPSI (TL", ""),
                  "The record of NPSI needs 1 integer(s)", id="npsi-record-short"),
-    pytest.param(lambda: _line("NPSI (TL", "     NPSI missing"), None,
+    pytest.param(lambda: _line("NPSI (TL", "     NPSI missing"),
                  "The record of NPSI needs 1 integer(s)", id="npsi-record-short-comment"),
-    pytest.param(lambda: _fin("LMAX", 5), None,
-                 "Please enforce LMAX in input = MLMAX in PARAM", id="lmax"),
-    pytest.param(lambda: _fin("PSFORMAT", 3), None,
+    pytest.param(lambda: _fin("PSFORMAT", 3),
                  "Phaseshift format incorrectly assigned", id="psformat"),
-    pytest.param(_converted,
-                 lambda: _param("MNEL = 3", "MNEL = 4"),
-                 "NEL from phaseshift file not consistent with MNEL",
-                 id="nel-psformat1"),
     # the one check that is not in the reader: it fires in the energy loop
-    pytest.param(lambda: _line("EI,EF,DE", "     0.10     0.11     1.00   EI,EF,DE"), None,
+    pytest.param(lambda: _line("EI,EF,DE", "     0.10     0.11     1.00   EI,EF,DE"),
                  "TOO LOW ENERGY FOR AVAILABLE PHASE SHIFTS", id="energy-below-phase-shifts"),
     ]
 
 
 @pytest.mark.tier1
-@pytest.mark.parametrize("fin,param,message", REJECTED)
-def test_refcalc_rejects_invalid_input(fin, param, message, tl_root, build_flags, tmp_path):
+@pytest.mark.parametrize("fin,message", REJECTED)
+def test_refcalc_rejects_invalid_input(fin, message, tl_root, build_flags, tmp_path):
     """refcalc stops with a non-zero exit code and the check's message on stderr.
 
     Failing means an invalid input is no longer rejected, or is rejected
     with another message or on another channel."""
-    _assert_rejected(RUN.param, fin(), param, message, tl_root, build_flags, tmp_path)
+    _assert_rejected(fin(), message, tl_root, build_flags, tmp_path)
 
 
 @pytest.mark.tier1
 @pytest.mark.parametrize("flags", [RELEASE, DEBUG], ids=lambda f: f.name)
 def test_refcalc_rejects_ideg_that_fits_no_sublattice(flags, tl_root, tmp_path):
-    """IDEG = 3 (in FIN and PARAM) on the p(2x1) lattice of Ir(100)-O is rejected.
+    """IDEG = 3 on the p(2x1) lattice of Ir(100)-O is rejected.
 
     The 120-degree rotation maps the second sublattice onto none, where the
     legacy code indexed past FLMS in FMAT (a trap in debug builds, changed
     output in release builds). Both builds are run because only the debug
     build of the legacy code stops at all. Failing means the check of
     SLIND is gone, or reports on another channel."""
-    _assert_rejected(RUN.param, _record("IDEG NL1 NL2", 3, 0),
-                     lambda: _param("MIDEG=2", "MIDEG=3"),
-                     "IDEG = 3 does not fit", tl_root, flags, tmp_path)
-
-
-@pytest.mark.tier1
-def test_refcalc_rejects_wrong_number_of_elements_in_psformat2(tl_root, build_flags, tmp_path):
-    """The check of the number of elements of a phase-shift file of format 2 fires.
-
-    Failing means the check is gone, or it reports on another channel."""
-    param = RUN_PS2.param.read_text()
-    assert param.count("MNEL = 2") == 1, "MNEL = 2 not found once in PARAM"
-    _assert_rejected(RUN_PS2.param, _converted(RUN_PS2),
-                     lambda: param.replace("MNEL = 2", "MNEL = 3"),
-                     "NEL from phaseshift file not consistent with MNEL",
-                     tl_root, build_flags, tmp_path)
+    _assert_rejected(_record("IDEG NL1 NL2", 3, 0), "IDEG = 3 does not fit",
+                     tl_root, flags, tmp_path)
 
 
 @pytest.mark.tier1
@@ -241,15 +176,12 @@ def test_refcalc_stops_on_negative_em(tl_root, build_flags, tmp_path):
     assert "Energy in crystal" not in res.stdout, res.stdout[-500:]
 
 
-def _assert_rejected(param_file, fin, param, message, tl_root, build_flags, tmp_path):
-    """Run refcalc on fin (and the PARAM text param(), if any, else param_file).
+def _assert_rejected(fin, message, tl_root, build_flags, tmp_path):
+    """Run refcalc on the input text fin.
 
     Assert a non-zero exit code and, as first text on stderr, the message,
     which must not be on stdout."""
-    if param:
-        param_file = tmp_path / "PARAM"
-        param_file.write_text(param())
-    exe = build_program(tl_root, CASE.program, param_file, build_flags)
+    exe = build_program(tl_root, CASE.program, RUN.param, build_flags)
     (tmp_path / "FIN").write_text(fin)
     run_dir = tmp_path / "run"
     run_dir.mkdir()

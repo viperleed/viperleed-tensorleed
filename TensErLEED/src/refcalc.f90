@@ -31,11 +31,6 @@
 !
   program refcalc
 
-!  sizes of the dimension file PARAM, only to check the input against them
-
-  USE param_sizes, ONLY: MIDEG, MNL1, MNL2, MNL, MKNBS, MKNT, MNPUN, &
-      MNPSI, MNEL, MLMAX, MNSITE, MNLTYPE, MNBRAV, MNSUB, MNSTACK
-
 !  constants and kinds
 
   USE constants, ONLY: memach, hartree
@@ -45,7 +40,7 @@
 
   USE leed_types, ONLY: geometry, lattice, control, inner_potential, &
       beam_list, phase_shifts, energy_point
-  USE leed_input, ONLY: read_input, read_geometry, int_text
+  USE leed_input, ONLY: read_input, read_geometry
 
 !  modules of the setup routines
 
@@ -81,7 +76,7 @@
 
 !  module of the writer of fd.out, amp.out and the tensor files
 
-  USE leed_output, ONLY: stop_with_error, write_spectrum_header, &
+  USE leed_output, ONLY: write_spectrum_header, &
       write_intensities, &
       write_beam_amplitudes, open_tensor_file, &
       write_tensor_energy, &
@@ -122,8 +117,7 @@
 !  THETA,FI : (polar) incidence angles of incoming beam
 !  VV :   muffin tin constant
 
-!  LMAX : highest angular momentum to be used in calculation - should be
-!         equal to MLMAX
+!  LMAX : highest angular momentum to be used in calculation
 !  L1    : LMAX+1
 !  VPI,VPIS,VPIO : imaginary part of inner potential (damping)
 !  EI,EF,DE: initial, final energy and step width for computation
@@ -462,7 +456,6 @@
 
   CALL read_input(5,6,TITLE,LAT,CTRL,POT,VPI,EI,EF,DE,BMSET,TST,THETA, &
       FI,IFORM,PHASE)
-  CALL check_input_sizes()
 
 !  copy the result into the variables used by the remaining routines
 
@@ -498,7 +491,6 @@
 !  2D lateral unit mesh)
 
   CALL read_geometry(5,6,NEL,NL,GEOM)
-  CALL check_geometry_sizes()
 
   TSLAB = GEOM%bulk_slab
 
@@ -1269,81 +1261,5 @@
 !*************************************************************
 !  that's all, folks!
 !*************************************************************
-
-
-CONTAINS
-
-!  The counts of the input must equal the sizes the program was built with
-!  (the number of subplanes must not exceed it). IDEG, NL1, NL2, NPUN and
-!  NPSI are records of the input.
-
-  SUBROUTINE check_input_sizes()
-    IF (LAT%symmetry_degree /= MIDEG) THEN
-      CALL stop_with_error("IDEG = " // int_text(LAT%symmetry_degree) &
-          // " in the input differs from MIDEG = " // int_text(MIDEG) &
-          // " in PARAM")
-    END IF
-    IF (LAT%repetitions(1) /= MNL1) THEN
-      CALL stop_with_error("NL1 = " // int_text(LAT%repetitions(1)) &
-          // " in the input differs from MNL1 = " // int_text(MNL1) &
-          // " in PARAM")
-    END IF
-    IF (LAT%repetitions(2) /= MNL2) THEN
-      CALL stop_with_error("NL2 = " // int_text(LAT%repetitions(2)) &
-          // " in the input differs from MNL2 = " // int_text(MNL2) &
-          // " in PARAM")
-    END IF
-    IF (SIZE(BMSET%set_size) /= MKNBS) THEN
-      CALL stop_with_error("Number of beam sets, MKNBS, differs from " &
-          // "number of sublattices, MNL = MNL1*MNL2! " &
-          // "Assuming incorrect input, I stop!")
-    END IF
-    IF (SIZE(BMSET%momentum, 2) /= MKNT) THEN
-      CALL stop_with_error("Number of beams in full dynamic beam list, " &
-          // int_text(SIZE(BMSET%momentum, 2)) &
-          // " is inconsistent with dimension MKNT = " // int_text(MKNT) &
-          // " from PARAM! Please correct!")
-    END IF
-    IF (SIZE(BMSET%output) /= MNPUN) THEN
-      CALL stop_with_error("NPUN = " // int_text(SIZE(BMSET%output)) &
-          // " in the input differs from MNPUN = " // int_text(MNPUN) &
-          // " in PARAM")
-    END IF
-    IF (CTRL%lmax /= MLMAX) THEN
-      CALL stop_with_error("Please enforce LMAX in input = MLMAX in " &
-          // "PARAM. Inaccurate dimensions may lead to problems.")
-    END IF
-    IF (SIZE(PHASE%energy) /= MNPSI) THEN
-      CALL stop_with_error("NPSI = " // int_text(SIZE(PHASE%energy)) &
-          // " in the input differs from MNPSI = " // int_text(MNPSI) &
-          // " in PARAM")
-    END IF
-    IF (SIZE(PHASE%value, 2) /= MNEL) THEN
-      CALL stop_with_error("NEL from phaseshift file not consistent " &
-          // "with MNEL! Please correct!")
-    END IF
-  END SUBROUTINE check_input_sizes
-
-  SUBROUTINE check_geometry_sizes()
-    IF (SIZE(GEOM%sites%concentration, 1) /= MNSITE) THEN
-      CALL stop_with_error("NSITE .ne. MNSITE - please correct!")
-    END IF
-    IF (SIZE(GEOM%layer_types) /= MNLTYPE) THEN
-      CALL stop_with_error("NLTYPE .ne. MNLTYPE - please correct!")
-    END IF
-    IF (GEOM%max_subplanes > MNSUB) THEN
-      CALL stop_with_error("Number of subplanes in layer type " &
-          // int_text(FINDLOC(GEOM%layer_types%n_subplanes > MNSUB, &
-                              .TRUE., 1)) &
-          // " exceeds dimension MNSUB - please correct!")
-    END IF
-    IF (GEOM%n_bravais /= MNBRAV) THEN
-      CALL stop_with_error("Number of Bravais layers in actual input does " &
-          // "not match dimension MNBRAV - please correct!")
-    END IF
-    IF (SIZE(GEOM%stack) /= MNSTACK) THEN
-      CALL stop_with_error("NSTACK .ne. MNSTACK - please correct!")
-    END IF
-  END SUBROUTINE check_geometry_sizes
 
   END PROGRAM refcalc
