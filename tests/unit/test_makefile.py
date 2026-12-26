@@ -17,7 +17,6 @@ import shutil
 import subprocess
 
 from harness.build import PRODUCT_DIRS, program_sources
-from harness.cases import iter_runs
 
 from .gitrepo import git
 
@@ -33,10 +32,8 @@ def test_free_form_sources_compile_with_std_f2018(tl_root, tmp_path):
                  for prog in PROGRAMS for p in program_sources(tl_root, prog)
                  if p.suffix == ".f90"]
     assert free_form
-    param = next(run.param for case, run in iter_runs() if case.program == "refcalc")
     proc = subprocess.run(["make", "-B", "-C", str(tree), *PROGRAMS,
-                           f"BUILDDIR={tmp_path / 'build'}", "FFLAGS=-O0",
-                           f"PARAM={param}"],
+                           f"BUILDDIR={tmp_path / 'build'}", "FFLAGS=-O0"],
                           capture_output=True, text=True)
     errors = [line for line in proc.stderr.splitlines() if "Error" in line]
     assert proc.returncode == 0, "\n".join(errors) or proc.stderr[-3000:]
@@ -53,9 +50,8 @@ def test_incremental_make_rebuilds_objects_using_a_changed_module(tl_root, tmp_p
     driver, which uses it."""
     tree = tmp_path / "TensErLEED"
     shutil.copytree(tl_root / "TensErLEED", tree, symlinks=True)
-    param = next(run.param for case, run in iter_runs() if case.program == "refcalc")
     make = ["make", "-C", str(tree), "refcalc", f"BUILDDIR={tmp_path / 'build'}",
-            "FFLAGS=-O0", f"PARAM={param}"]
+            "FFLAGS=-O0"]
     first = subprocess.run(make, capture_output=True, text=True)
     assert first.returncode == 0, first.stderr[-3000:]
     kinds = tree / "lib" / "kinds.f90"

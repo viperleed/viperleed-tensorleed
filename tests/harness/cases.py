@@ -9,7 +9,7 @@ case.toml:
     [[runs]]
     name = "..."              # expected outputs live in expected/<name>/
     stdin = "inputs/..."      # file fed to the program on stdin
-    param = "inputs/PARAM"    # PARAM file, used only in legacy build mode
+    param = "inputs/PARAM"    # PARAM file: legacy builds, and the FIN conversion
     files = { WEXPEL = "inputs/..." }  # optional; copied into the run dir
     outputs = ["fd.out", "T_*"]        # globs, resolved in expected/<name>/
     debug = false             # optional; skips the run in the debug build (README, 'Rules')

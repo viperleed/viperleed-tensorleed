@@ -80,7 +80,6 @@ def _makefile_without_debug_flags(tl_root, workdir):
     -fno-..., -ffpe-trap=, another -O) is reported. Also reports a program
     that builds no object.
     """
-    param = next(run.param for case, run in iter_runs() if case.program == "refcalc")
     tree = workdir / "tree" / "TensErLEED"
     shutil.copytree(tl_root / "TensErLEED", tree, symlinks=True)
     want = _checked_options(DEBUG.compile.split())
@@ -89,8 +88,7 @@ def _makefile_without_debug_flags(tl_root, workdir):
         builddir = workdir / program
         proc = subprocess.run(
             ["make", "-B", "-C", str(tree), program, f"BUILDDIR={builddir}",
-             "FC=gfortran", f"FFLAGS={DEBUG.compile}", f"LDLIBS={DEBUG.link}",
-             f"PARAM={param}"],
+             "FC=gfortran", f"FFLAGS={DEBUG.compile}", f"LDLIBS={DEBUG.link}"],
             capture_output=True, text=True)
         if proc.returncode != 0:
             bad.append(f"{program}: make failed:\n{proc.stderr[-2000:]}")

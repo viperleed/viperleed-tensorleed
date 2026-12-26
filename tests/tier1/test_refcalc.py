@@ -11,10 +11,13 @@ __copyright__ = 'Copyright (c) 2026 ViPErLEED developers'
 __created__ = '2026-10-13'
 __license__ = 'GPLv3+'
 
+import json
+
 import pytest
 
-from harness.cases import (compare_outputs, expected_outputs, file_set_failure,
-                           format_failures, iter_runs)
+from harness.build import uses_makefile
+from harness.cases import (compare_outputs, execute_run, expected_outputs,
+                           file_set_failure, format_failures, iter_runs)
 
 from .conftest import case_run_params
 
@@ -74,3 +77,22 @@ def test_partial_tensor_runs_exist():
     Without one, the parametrisation above is empty and pytest would only
     skip test_partial_tensors_equal_all_tensor_run."""
     assert PARTIAL_PARAMS, "no refcalc case sets tensors_as"
+
+
+@pytest.mark.tier1
+def test_one_executable_runs_two_lmax(tl_root, build_flags, tmp_path):
+    """One build of ref-calc runs an LMAX 5 and an LMAX 8 case, each matching its baseline.
+
+    The harness builds with the run's PARAM only while the sources include it,
+    so failing with two executables means a size is compiled in again."""
+    if not uses_makefile(tl_root):
+        pytest.skip("a legacy tree compiles PARAM into ref-calc: one build per size")
+    executables = set()
+    for name in ("cu111/E050_L05", "ag100/E141_L08"):
+        case, run = RUNS[name]
+        workdir = tmp_path / name.replace("/", "-")
+        execute_run(case, run, tl_root, build_flags, workdir)
+        failures = format_failures(compare_outputs(workdir, expected_outputs(case, run)))
+        assert not failures, f"{name}: " + "\n".join(failures)
+        executables.add(json.loads((workdir / ".runinfo.json").read_text())["exe"])
+    assert len(executables) == 1, f"built more than once: {sorted(executables)}"
