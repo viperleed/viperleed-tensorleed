@@ -720,8 +720,9 @@
 
 !  ANY_TENS = 1 if a tensor is requested for any layer (2021-08-26
 !  Michele Riva). It decides whether top_layer_amplitudes recomputes the amplitudes
-!  for NEXIT > 0 and whether CYLM is computed for all beams before
-!  bravais_layer_amplitudes.
+!  for NEXIT > 0, whether CYLM is computed for all beams before
+!  bravais_layer_amplitudes and whether propagate_to_layer advances the wave
+!  field through the layers.
   ANY_TENS = 0
   DO ISTACK = 1, NSTACK
     IF (TENS(ISTACK).EQ.1) THEN
