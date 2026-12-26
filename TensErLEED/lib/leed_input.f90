@@ -29,6 +29,10 @@ module leed_input
 
   public :: read_input, read_geometry, int_text
 
+  !> Range of LMAX: at LMAX = 1 the legacy program is undefined; 18 is the
+  !! largest LMAX for which the legacy Clebsch-Gordan tables existed.
+  integer, parameter :: lmax_lowest = 2, lmax_highest = 18
+
 contains
 
   !> Read the lattices, calculational features, beam list and phase shifts.
@@ -69,7 +73,7 @@ contains
     real(sp) :: atv, ase, workfn
     real(sp) :: sub_a(2, 2), super_a(2, 2)
     integer :: psfmt, ps_lmax, nel, n_beams, n_output, n_energies
-    integer :: record(3)
+    integer :: record(3), n_cells
     integer :: i, j, k, kk, n_in_set, ienergy, iel, l
 
     read (unit, '(A80)') title
@@ -122,6 +126,19 @@ contains
     call read_integer_record(unit, "IDEG, NL1, NL2", record(1:3))
     lat%symmetry_degree = record(1)
     lat%repetitions = record(2:3)
+    if (all(lat%symmetry_degree /= [2, 3, 4, 6])) then
+      call stop_with_error("IDEG = " // int_text(lat%symmetry_degree) &
+                           // " is not 2, 3, 4 or 6")
+    end if
+    call require_at_least("NL1", lat%repetitions(1), 1)
+    call require_at_least("NL2", lat%repetitions(2), 1)
+    n_cells = nint(lat%superlattice_area / lat%substrate_area)
+    if (product(lat%repetitions) /= n_cells) then
+      call stop_with_error("NL1*NL2 = " &
+                           // int_text(product(lat%repetitions)) &
+                           // " differs from the superlattice/substrate " &
+                           // "area ratio " // int_text(n_cells))
+    end if
 
     ! The beam sets, each as reciprocal-lattice vectors in terms of the
     ! substrate ones and with their symmetry codes. The total number of beams
@@ -132,6 +149,7 @@ contains
     do j = 1, size(beams%set_size)
       read (unit, '(15I5)') beams%set_size(j)
       n_in_set = beams%set_size(j)
+      call require_at_least("Size of beam set " // int_text(j), n_in_set, 1)
       if (n_beams + n_in_set > size(beams%index, 2)) then
         call resize_beam_list(beams, max(2 * size(beams%index, 2), &
                                          n_beams + n_in_set))
@@ -159,8 +177,17 @@ contains
     ! Beams for which intensities are output, as positions in the input list
     call read_integer_record(unit, "NPUN", record(1:1))
     n_output = record(1)
+    call require_at_least("NPUN", n_output, 1)
     allocate (beams%output(n_output))
     read (unit, '(15I5)') (beams%output(k), k=1, n_output)
+    do k = 1, n_output
+      if (beams%output(k) < 1 .or. beams%output(k) > n_beams) then
+        call stop_with_error("NPU entry " // int_text(k) // " = " &
+                             // int_text(beams%output(k)) &
+                             // " is outside the beam list of " &
+                             // int_text(n_beams) // " beams")
+      end if
+    end do
     call write_output_beams(out_unit, beams%output)
 
     ! Direction of incidence (degrees)
@@ -175,6 +202,11 @@ contains
     call write_convergence(out_unit, ctrl%eps, ctrl%liter)
 
     read (unit, '(26I3)') ctrl%lmax
+    if (ctrl%lmax < lmax_lowest .or. ctrl%lmax > lmax_highest) then
+      call stop_with_error("LMAX = " // int_text(ctrl%lmax) &
+                           // " is outside " // int_text(lmax_lowest) &
+                           // " to " // int_text(lmax_highest))
+    end if
     call write_lmax(out_unit, ctrl%lmax)
 
     call write_phase_shift_header(out_unit)
@@ -184,6 +216,8 @@ contains
     call write_iform(out_unit, iform)
     call read_integer_record(unit, "NPSI", record(1:1))
     n_energies = record(1)
+    ! the interpolation reads two energies
+    call require_at_least("NPSI", n_energies, 2)
     call write_inner_potential_header(out_unit)
 
     allocate (phase%energy(n_energies))
@@ -191,6 +225,7 @@ contains
     select case (psfmt)
     case (1)
       read (unit, '(I3,1x,4F8.2)') nel, pot%c(4), pot%c(1), pot%c(2), pot%c(3)
+      call require_at_least("NEL", nel, 1)
       allocate (phase%value(n_energies, nel, ctrl%lmax + 1))
       call write_phase_shift_coefficients(out_unit, pot%c(1:4))
 
@@ -208,12 +243,16 @@ contains
 
     case (2)
       read (unit, '(26I3)') nel
+      call require_at_least("NEL", nel, 1)
       allocate (phase%value(n_energies, nel, ctrl%lmax + 1))
 
       read (unit, '(1A8,1A70)') ps_comment, ps_title
       call write_phase_shift_file_title(out_unit, ps_title)
       read (unit, '(3x,I3,2x,F6.2,1x,4F7.2,2x,F7.2,3F8.4)') ps_lmax, &
           pot%em, pot%c
+      if (pot%em < 0.0_sp) then
+        call stop_with_error("EM = " // real_text(pot%em) // " is negative")
+      end if
       call write_phase_shift_parameters(out_unit, pot%em, pot%c)
 
       do iel = 1, nel
@@ -266,6 +305,7 @@ contains
     read (unit, *)
 
     read (unit, '(I3)') n_sites
+    call require_at_least("NSITE", n_sites, 1)
 
     allocate (geom%sites%concentration(n_sites, n_elements))
     allocate (geom%sites%vibration_amplitude(n_sites, n_elements))
@@ -285,6 +325,7 @@ contains
     read (unit, *)
     read (unit, *)
     read (unit, '(I3)') n_layer_types
+    call require_at_least("NLTYPE", n_layer_types, 1)
     allocate (geom%layer_types(n_layer_types))
 
     do iltype = 1, n_layer_types
@@ -390,6 +431,7 @@ contains
     read (unit, *)
 
     read (unit, '(I3)') n_stack
+    call require_at_least("NSTACK", n_stack, 1)
 
     allocate (geom%stack(n_stack))
 
@@ -496,6 +538,17 @@ contains
     end if
   end subroutine read_integer_record
 
+  !> Stop with a message naming the quantity unless value is at least minimum.
+  subroutine require_at_least(name, value, minimum)
+    character(len=*), intent(in) :: name
+    integer, intent(in) :: value, minimum
+
+    if (value < minimum) then
+      call stop_with_error(name // " = " // int_text(value) &
+                           // " is less than " // int_text(minimum))
+    end if
+  end subroutine require_at_least
+
   !> The integer as text, without blanks.
   function int_text(value) result(text)
     integer, intent(in) :: value
@@ -506,4 +559,15 @@ contains
     write (buffer, '(I0)') value
     text = trim(buffer)
   end function int_text
+
+  !> The real as text with four significant digits, without blanks.
+  function real_text(value) result(text)
+    real(sp), intent(in) :: value
+    character(len=:), allocatable :: text
+
+    character(len=16) :: buffer
+
+    write (buffer, '(g0.4)') value
+    text = trim(buffer)
+  end function real_text
 end module leed_input

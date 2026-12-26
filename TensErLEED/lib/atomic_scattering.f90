@@ -27,7 +27,7 @@ contains
   !! except below the reduced energy (eev + workfn) / em = 1, where it is the
   !! work function minus the even polynomial of the reduced energy with the
   !! coefficients c5 ... c8. With em = 0 the first form holds at all energies.
-  !! The caller rejects a negative em.
+  !! The input reader rejects a negative em.
   pure real(sp) function inner_potential_ev(pot, eev) result(vv)
     !> Parameters; em, c and the work function are used.
     type(inner_potential), intent(in) :: pot

@@ -7,9 +7,7 @@ ag100_psformat2/E045_L06 for the checks of phase-shift format 2), so that
 exactly one check fires (in the reader or, for the energy range, in the
 energy loop), runs refcalc and checks
 that it stops with a non-zero exit code and the check's message on stderr,
-and that the message is not on stdout. The check of a negative EM (format 2
-only) is the exception: it prints its message on stdout and stops with exit
-code 0, as in the legacy program.
+and that the message is not on stdout.
 """
 
 __authors__ = (
@@ -59,10 +57,13 @@ def _fin(marker, value, occurrence=0, offset=0, run=RUN):
     return "".join(lines)
 
 
-def _record(marker, value, column=0):
-    """Converted FIN text with one integer (5 columns) of the record commented marker set to value."""
+def _record(marker, value, column=0, offset=0):
+    """Converted FIN text with one integer (5 columns) of a record set to value.
+
+    The record is offset lines after the one that contains marker."""
     lines = _converted().splitlines(keepends=True)
     (i,) = [i for i, line in enumerate(lines) if marker in line]
+    i += offset
     start = 5 * column
     lines[i] = lines[i][:start] + f"{value:5d}" + lines[i][start + 5:]
     return "".join(lines)
@@ -73,6 +74,17 @@ def _line(marker, text):
     lines = _converted().splitlines(keepends=True)
     (i,) = [i for i, line in enumerate(lines) if marker in line]
     lines[i] = text + "\n"
+    return "".join(lines)
+
+
+def _em(value):
+    """Converted FIN text of the format-2 run with EM set to value."""
+    lines = _converted(RUN_PS2).splitlines(keepends=True)
+    # the format-2 header PSL1, EM, C1..C8 follows the title of the phase shifts
+    (title,) = [i for i, line in enumerate(lines) if "Rundgren_v1.7 layout" in line]
+    header = lines[title + 1]
+    assert float(header[6:14]) == 0.0, header
+    lines[title + 1] = header[:6] + f"{value:8.2f}" + header[14:]
     return "".join(lines)
 
 
@@ -123,6 +135,49 @@ REJECTED = [
                  "The record of NPSI needs 1 integer(s)", id="npsi-record-short-comment"),
     pytest.param(lambda: _fin("PSFORMAT", 3),
                  "Phaseshift format incorrectly assigned", id="psformat"),
+    pytest.param(lambda: _record("IDEG NL1 NL2", 1),
+                 "IDEG = 1 is not 2, 3, 4 or 6", id="ideg-one"),
+    pytest.param(lambda: _record("IDEG NL1 NL2", 5),
+                 "IDEG = 5 is not 2, 3, 4 or 6", id="ideg-five"),
+    pytest.param(lambda: _record("IDEG NL1 NL2", 0, column=1),
+                 "NL1 = 0 is less than 1", id="nl1-zero"),
+    pytest.param(lambda: _record("IDEG NL1 NL2", 0, column=2),
+                 "NL2 = 0 is less than 1", id="nl2-zero"),
+    # p(2x1): the area ratio is 2
+    pytest.param(lambda: _record("IDEG NL1 NL2", 2, column=2),
+                 "NL1*NL2 = 4 differs from the superlattice/substrate area ratio 2",
+                 id="nl-above-area-ratio"),
+    pytest.param(lambda: _record("IDEG NL1 NL2", 1, column=1),
+                 "NL1*NL2 = 1 differs from the superlattice/substrate area ratio 2",
+                 id="nl-below-area-ratio"),
+    pytest.param(lambda: _record("IDEG NL1 NL2", 0, offset=1),
+                 "Size of beam set 1 = 0 is less than 1", id="beam-set-zero"),
+    pytest.param(lambda: _record("NPUN (TL", 0),
+                 "NPUN = 0 is less than 1", id="npun-zero"),
+    pytest.param(lambda: _record("NPUN (TL", 0, offset=1),
+                 "NPU entry 1 = 0 is outside the beam list", id="npu-zero"),
+    pytest.param(lambda: _record("NPUN (TL", 86, column=1, offset=1),
+                 "NPU entry 2 = 86 is outside the beam list of 85 beams",
+                 id="npu-above-beam-list"),
+    pytest.param(lambda: _fin("LMAX", 1),
+                 "LMAX = 1 is outside 2 to 18", id="lmax-one"),
+    pytest.param(lambda: _fin("LMAX", 19),
+                 "LMAX = 19 is outside 2 to 18", id="lmax-nineteen"),
+    pytest.param(lambda: _record("NPSI (TL", 1),
+                 "NPSI = 1 is less than 2", id="npsi-one"),
+    # the record of NEL (and of the coefficients) follows NPSI in both formats
+    pytest.param(lambda: _fin("NPSI (TL", 0, offset=1),
+                 "NEL = 0 is less than 1", id="nel-zero-psformat1"),
+    pytest.param(lambda: _fin("NPSI (TL", 0, offset=1, run=RUN_PS2),
+                 "NEL = 0 is less than 1", id="nel-zero-psformat2"),
+    pytest.param(lambda: _em(-99.0),
+                 "EM = -99.00 is negative", id="em-negative"),
+    pytest.param(lambda: _fin("NSITE:", 0),
+                 "NSITE = 0 is less than 1", id="nsite-zero"),
+    pytest.param(lambda: _fin("NLTYPE:", 0),
+                 "NLTYPE = 0 is less than 1", id="nltype-zero"),
+    pytest.param(lambda: _fin("NSTACK:", 0),
+                 "NSTACK = 0 is less than 1", id="nstack-zero"),
     # the one check that is not in the reader: it fires in the energy loop
     pytest.param(lambda: _line("EI,EF,DE", "     0.10     0.11     1.00   EI,EF,DE"),
                  "TOO LOW ENERGY FOR AVAILABLE PHASE SHIFTS", id="energy-below-phase-shifts"),
@@ -151,29 +206,6 @@ def test_refcalc_rejects_ideg_that_fits_no_sublattice(flags, tl_root, tmp_path):
     SLIND is gone, or reports on another channel."""
     _assert_rejected(_record("IDEG NL1 NL2", 3, 0), "IDEG = 3 does not fit",
                      tl_root, flags, tmp_path)
-
-
-@pytest.mark.tier1
-def test_refcalc_stops_on_negative_em(tl_root, build_flags, tmp_path):
-    """A negative EM in a phase-shift file of format 2 stops the run.
-
-    The stop is in the energy loop, before the first energy is computed.
-    Failing means the run goes on with a negative EM, or stops only after
-    computing an energy."""
-    lines = _converted(RUN_PS2).splitlines(keepends=True)
-    # the format-2 header PSL1, EM, C1..C8 follows the title of the phase shifts
-    (title,) = [i for i, line in enumerate(lines) if "Rundgren_v1.7 layout" in line]
-    header = lines[title + 1]
-    assert float(header[6:14]) == 0.0, header
-    lines[title + 1] = header[:6] + f"{-99.0:8.2f}" + header[14:]
-    (tmp_path / "FIN").write_text("".join(lines))
-    exe = build_program(tl_root, CASE.program, RUN_PS2.param, build_flags)
-    res = run_program(exe, tmp_path, tmp_path / "FIN", timeout=RUN_TIMEOUT_S)
-    assert res.returncode == 0, res.stderr
-    assert res.stdout.rstrip().endswith("negative kinetic energy EM? Please correct!"), (
-        res.stdout[-500:])
-    # the energy loop prints this line for each energy it computes
-    assert "Energy in crystal" not in res.stdout, res.stdout[-500:]
 
 
 def _assert_rejected(fin, message, tl_root, build_flags, tmp_path):

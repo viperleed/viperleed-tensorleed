@@ -121,8 +121,6 @@
 !  L1    : LMAX+1
 !  VPI,VPIS,VPIO : imaginary part of inner potential (damping)
 !  EI,EF,DE: initial, final energy and step width for computation
-!  EM    : largest kinetic energy of the phaseshift program's fit of the
-!          inner potential VV (its other parameters are in POT)
 
   ! AMI note: variables SSi and SOi removed in v1.71
   CHARACTER(LEN=80) TITLE
@@ -137,7 +135,7 @@
   INTEGER LMAX,L1
   REAL VPI,VPIS,VPIO
   REAL EI,EF,DE
-  REAL EM,WORKFN
+  REAL WORKFN
 
 !  IFORM : Formatted (1) or unformatted (0) Tensor LEED output
 
@@ -475,7 +473,6 @@
   ASE = POT%surface_distance
   VPIS = POT%vpi_substrate
   VPIO = POT%vpi_overlayer
-  EM = POT%em
   WORKFN = POT%work_function
 
   TSTS = TST
@@ -673,11 +670,6 @@
 
 !  calculation of energy dependent inner potential from Rundgren's parameters
 ! Note AMI: reworked by LH; newest version of EEAS code no longer used 8 coefficient approximation... TODO?  << May be the problem! perhaps we can temporarily deactivate it?
-
-    IF (EM .LT. 0.) THEN
-      WRITE(6,*) "negative kinetic energy EM? Please correct!"
-      STOP
-    END IF
 
     VV = inner_potential_ev(POT, EEV)
 
