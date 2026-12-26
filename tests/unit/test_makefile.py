@@ -16,8 +16,10 @@ import shlex
 import shutil
 import subprocess
 
-from harness.build import program_sources
+from harness.build import PRODUCT_DIRS, program_sources
 from harness.cases import iter_runs
+
+from .gitrepo import git
 
 PROGRAMS = ("refcalc", "rfactor")
 
@@ -64,3 +66,24 @@ def test_incremental_make_rebuilds_objects_using_a_changed_module(tl_root, tmp_p
     compiled = [shlex.split(line)[-1] for line in second.stdout.splitlines()
                 if " -c " in line]
     assert "src/refcalc.f90" in compiled
+
+
+def test_plain_make_in_a_clean_checkout(tl_root, tmp_path):
+    """make without variables writes ref-calc and rfactor to TensErLEED/bin,
+    leaves git status clean and, run again, compiles and links nothing."""
+    tree = tmp_path / "TensErLEED"
+    shutil.copytree(tl_root / "TensErLEED", tree,
+                    ignore=shutil.ignore_patterns(*PRODUCT_DIRS))
+    shutil.copy(tl_root / ".gitignore", tmp_path)
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "tree")
+    make = ["make", "-C", str(tree)]
+    first = subprocess.run(make, capture_output=True, text=True)
+    assert first.returncode == 0, first.stderr[-3000:]
+    assert all((tree / "bin" / name).is_file() for name in ("ref-calc", "rfactor"))
+    assert git(tmp_path, "status", "--porcelain", "--untracked-files=all") == ""
+    second = subprocess.run(make, capture_output=True, text=True)
+    assert second.returncode == 0, second.stderr[-3000:]
+    assert not [line for line in second.stdout.splitlines()
+                if line.startswith("gfortran")]

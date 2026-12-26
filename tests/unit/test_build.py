@@ -38,7 +38,7 @@ from pathlib import Path
 import pytest
 
 from harness import build
-from harness.build import (BuildError, DEBUG, RELEASE, build_program,
+from harness.build import (BuildError, DEBUG, PRODUCT_DIRS, RELEASE, build_program,
                            needs_param, program_sources, source_files)
 
 RFACTOR_PARAM = ("      PARAMETER (MNBED = 7, MNBTD = 7)\n"
@@ -179,6 +179,28 @@ def test_cache_key_covers_makefile_sources(tl_root):
         sources = program_sources(tl_root, program)
         assert sources and all(p.is_file() for p in sources)
         assert set(sources) <= set(source_files(tl_root, program))
+
+
+def test_cache_key_ignores_in_tree_make(tl_root, tmp_path):
+    """A make in the tree leaves the cache key as it was, so the harness's
+    cached executable is still used; a changed source changes the key."""
+    tree = tmp_path / "tl"
+    shutil.copytree(tl_root / "TensErLEED", tree / "TensErLEED",
+                    ignore=shutil.ignore_patterns(*PRODUCT_DIRS))
+
+    def key():
+        """The cache key of ref-calc built from tree."""
+        return build.cache_key("refcalc", source_files(tree, "refcalc"),
+                               tree / "TensErLEED", "")
+
+    before = key()
+    subprocess.run(["make", "-C", str(tree / "TensErLEED"), "FFLAGS=-O0"],
+                   check=True, capture_output=True)
+    assert (tree / "TensErLEED" / "bin" / "ref-calc").is_file()
+    assert key() == before
+    kinds = tree / "TensErLEED" / "lib" / "kinds.f90"
+    kinds.write_text(kinds.read_text() + "\n")
+    assert key() != before
 
 
 def test_source_files_refcalc(baseline_tl_root):

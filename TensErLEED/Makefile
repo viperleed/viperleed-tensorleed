@@ -1,16 +1,20 @@
-# Build the TensErLEED programs ref-calc (executable refcalc) and rfactor.
+# Build the TensErLEED programs ref-calc and rfactor.
 #
 #   make [all|refcalc|rfactor|debug|clean] [FC=...]
-#        [FFLAGS=...] [BLAS=...] [LDLIBS=...] [BUILDDIR=...] [PROGRAMS=...]
+#        [FFLAGS=...] [BLAS=...] [LDLIBS=...] [BUILDDIR=...] [BINDIR=...]
+#        [PROGRAMS=...]
 #   make print-<VARIABLE>     print the value of a variable, e.g. REFCALC_SOURCES
 #
 # BLAS are the BLAS/LAPACK link flags (default: system BLAS and LAPACK;
-# e.g. BLAS=-lopenblas); LDLIBS, all libraries refcalc links (default:
+# e.g. BLAS=-lopenblas); LDLIBS, all libraries ref-calc links (default:
 # BLAS). rfactor uses neither BLAS nor LAPACK and links no libraries.
 #
-# BUILDDIR holds objects, module files and executables, so the source tree
-# is never written to. 'debug' builds PROGRAMS (default: both) with
-# DEBUG_FFLAGS into BUILDDIR/debug, e.g. make debug PROGRAMS=rfactor
+# The executables BINDIR/ref-calc and BINDIR/rfactor go to bin/; objects and
+# module files go to BUILDDIR (build/). Nothing else in the source tree is
+# written. BINDIR does not follow BUILDDIR: set both to build elsewhere.
+# 'debug' builds PROGRAMS (default: both, of 'refcalc' and 'rfactor') with
+# DEBUG_FFLAGS, objects and executables in BUILDDIR/debug, e.g.
+# make debug PROGRAMS=rfactor
 #
 # Each program's free-form sources (REFCALC_F90, RFACTOR_F90) are listed in
 # dependency order, modules first, and compile in that order with
@@ -24,6 +28,7 @@ FFLAGS = -O2
 BLAS = -llapack -lpthread -lblas
 LDLIBS = $(BLAS)
 BUILDDIR = build
+BINDIR = bin
 DEBUG_FFLAGS = -O0 -g -fcheck=all -ffpe-trap=invalid,zero,overflow -Wall
 STD_FFLAGS = -std=f2018
 
@@ -54,20 +59,23 @@ $(call chain,$(RFACTOR_F90_OBJ))
 .PHONY: all refcalc rfactor debug clean
 
 PROGRAMS = refcalc rfactor
+# else the first rule of the dependency chain above would be the default
+.DEFAULT_GOAL := all
 
 all: $(PROGRAMS)
 
-refcalc: $(B)/refcalc
+refcalc: $(BINDIR)/ref-calc
 
-rfactor: $(B)/rfactor
+rfactor: $(BINDIR)/rfactor
 
 debug:
-	$(MAKE) $(PROGRAMS) FFLAGS='$(DEBUG_FFLAGS)' BUILDDIR='$(BUILDDIR)/debug'
+	$(MAKE) $(PROGRAMS) FFLAGS='$(DEBUG_FFLAGS)' BUILDDIR='$(BUILDDIR)/debug' \
+		BINDIR='$(BUILDDIR)/debug'
 
 print-%:
 	@echo '$($*)'
 
-$(B) $(B)/obj/refcalc $(B)/obj/rfactor $(B)/mod/refcalc $(B)/mod/rfactor:
+$(sort $(BINDIR) $(B)/obj/refcalc $(B)/obj/rfactor $(B)/mod/refcalc $(B)/mod/rfactor):
 	mkdir -p $@
 
 $(B)/obj/refcalc/%.o: %.f90 | $(B)/obj/refcalc $(B)/mod/refcalc
@@ -77,15 +85,15 @@ $(B)/obj/rfactor/%.o: %.f90 | $(B)/obj/rfactor $(B)/mod/rfactor
 	$(FC) $(FFLAGS) $(STD_FFLAGS) -J$(B)/mod/rfactor -o $@ -c $<
 
 # ref-calc
-$(B)/refcalc: $(REFCALC_F90_OBJ)
+$(BINDIR)/ref-calc: $(REFCALC_F90_OBJ) | $(BINDIR)
 	$(FC) $(FFLAGS) -o $@ $^ $(LDLIBS)
 
 # rfactor
-$(B)/rfactor: $(RFACTOR_F90_OBJ)
+$(BINDIR)/rfactor: $(RFACTOR_F90_OBJ) | $(BINDIR)
 	$(FC) $(FFLAGS) -o $@ $^
 
 clean:
-	rm -f $(B)/*.o $(B)/refcalc $(B)/rfactor \
+	rm -f $(BINDIR)/ref-calc $(BINDIR)/rfactor \
 	      $(B)/obj/*/*.o $(B)/mod/*/*.mod
-	rm -f $(B)/debug/*.o $(B)/debug/refcalc $(B)/debug/rfactor \
+	rm -f $(B)/debug/ref-calc $(B)/debug/rfactor \
 	      $(B)/debug/obj/*/*.o $(B)/debug/mod/*/*.mod
