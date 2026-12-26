@@ -11,7 +11,7 @@ outputs = ["fd.out", "amp.out", "T_*", "stdout.exact"]
 poison_heap = true
 
 [[runs]]
-name = "E050_L18_top"
-stdin = "inputs/FIN_E050_L18_top"
-param = "inputs/PARAM_E050_L18_top"
+name = "E140_L18_top"
+stdin = "inputs/FIN_E140_L18_top"
+param = "inputs/PARAM_E140_L18_top"
 outputs = ["fd.out", "amp.out", "T_*", "stdout.exact"]

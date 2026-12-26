@@ -90,15 +90,17 @@ stays the same and only the input form differs:
   incidence its two plane-wave propagators differ, so a mix-up of them
   changes the outputs. The phase shifts are extrapolated below the first
   tabulated energy. The outputs are its own.
-- cu111_input_limits: run E050_L05 of cu111 at the limits of what ref-calc
-  accepts. E050_L02_acute_npsi2 has LMAX = 2, IDEG = 6, phase shifts at two
+- cu111_input_limits: cu111 at the limits of what ref-calc accepts.
+  E050_L02_acute_npsi2 is E050_L05 with LMAX = 2, IDEG = 6, phase shifts at two
   energies only (NPSI = 2, ACUTE_PHASE_ENERGIES, which bracket the energy
   inside the crystal) and the last beam of the list among the output beams.
   IDEG = 6 needs lattice vectors at 60 degrees, so ARA2 and ARB2 become the
   sum of the two vectors of the source (the same lattice) and the beam
   indices (h, k) become (h, h + k): the beams and their order stay.
-  E050_L18_top has LMAX = 18, the highest one ref-calc is run with, and
-  tensor output for the top layer only (the files grow with LMAX).
+  E140_L18_top is E140_L07 with LMAX = 18, the highest one ref-calc is run
+  with, and tensor output for the top layer only (the files grow with LMAX).
+  At 50 eV the high l amplify rounding: other compiler flags or another BLAS
+  library would change the outputs beyond the tolerances.
 - ir100_2x1_o_incident_second: run E050_L06 of ir100_2x1_o with the first two
   beams of the first beam set exchanged, so that the incident beam is not the
   first of its set; the output beam numbers follow. Run with a poisoned heap,
@@ -578,14 +580,15 @@ def swap_first_two_beams(fin):
 def cu111_input_limits():
     """Spec of cu111_input_limits: cu111 at the limits of the accepted input."""
     case, source = "cu111_input_limits", "cu111"
-    (source_run,), sources = _source_runs("refcalc", source, ["E050_L05"])
-    fin = set_first_line_title(sources[source_run["stdin"]], f"tl-test {case}")
-    param = sources[source_run["param"]]
+    (low_run, high_run), sources = _source_runs("refcalc", source,
+                                                ["E050_L05", "E140_L07"])
+    low_fin, high_fin = (set_first_line_title(sources[run["stdin"]], f"tl-test {case}")
+                         for run in (low_run, high_run))
     inputs, runs = {}, []
 
-    def add(name, fin, lmax, extra, **flags):
+    def add(source_run, name, fin, lmax, extra, **flags):
         nlmo, nlm = MNLMO_BY_LMAX[lmax - 1], MNLM_BY_LMAX[lmax - 1]
-        text = param
+        text = sources[source_run["param"]]
         for key, value in {"MLMAX": lmax, "MNLMO": nlmo, "MNLM": nlm, **extra}.items():
             text = set_param(text, key, value)
         inputs[f"inputs/FIN_{name}"] = set_fin_line(fin, "LMAX", f"{lmax:3d}")
@@ -593,13 +596,13 @@ def cu111_input_limits():
         runs.append({**source_run, "name": name, "stdin": f"inputs/FIN_{name}",
                      "param": f"inputs/PARAM_{name}", **flags})
 
-    n_beams = int(fin.split("\n")[7])
-    acute = add_output_beam(acute_cell(fin), n_beams)
-    add("E050_L02_acute_npsi2",
+    n_beams = int(low_fin.split("\n")[7])
+    acute = add_output_beam(acute_cell(low_fin), n_beams)
+    add(low_run, "E050_L02_acute_npsi2",
         keep_phase_shift_energies(acute, ACUTE_PHASE_ENERGIES), 2,
         {"MIDEG": 6, "MNPSI": len(ACUTE_PHASE_ENERGIES),
          "MNPUN": 6, "MNT0": 6})
-    add("E050_L18_top", keep_tensors_of_layers(fin, {1}), 18, {}, poison_heap=False)
+    add(high_run, "E140_L18_top", keep_tensors_of_layers(high_fin, {1}), 18, {})
     return {"program": "refcalc", "name": case,
             "description": "Cu(111) as cu111 at the limits of the accepted input: LMAX = 2 "
                            "with IDEG = 6 on a 60-degree cell, phase shifts at two energies "
