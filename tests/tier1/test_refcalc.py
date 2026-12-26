@@ -1,4 +1,8 @@
-"""Tier 1: refcalc outputs compared with the baseline (tests/cases/refcalc)."""
+"""Tier 1: refcalc outputs compared with the baseline (tests/cases/refcalc).
+
+The T_* files of runs with tensor output for only some layers are also
+compared with those of the all-tensor run on the same input (tensors_as).
+"""
 
 __authors__ = (
     'Florian Kraushofer (@fkraushofer)',
@@ -10,11 +14,15 @@ __license__ = 'GPLv3+'
 import pytest
 
 from harness.cases import (compare_outputs, expected_outputs, file_set_failure,
-                           format_failures)
+                           format_failures, iter_runs)
 
 from .conftest import case_run_params
 
 PARAMS = case_run_params("refcalc")
+RUNS = {f"{case.name}/{run.name}": (case, run) for case, run in iter_runs(("refcalc",))}
+# (case, run, reference case, reference run) of the runs with partial tensor output
+PARTIAL_PARAMS = [pytest.param(*p.values, *RUNS[p.values[0].tensors_as], id=p.id, marks=p.marks)
+                  for p in PARAMS if p.values[0].tensors_as]
 
 
 @pytest.mark.tier1
@@ -38,3 +46,31 @@ def test_refcalc_output_file_set_matches_baseline(case, run, run_case):
     names = [p.name for p in expected_outputs(case, run)]
     problem = file_set_failure(workdir, run.outputs, names)
     assert not problem, problem
+
+
+@pytest.mark.tier1
+@pytest.mark.parametrize("case,run,ref_case,ref_run", PARTIAL_PARAMS)
+def test_partial_tensors_equal_all_tensor_run(case, run, ref_case, ref_run, run_case):
+    """The T_* files of a partial tensor run are byte-identical to those of the all-tensor run.
+
+    The two inputs differ only in the layers for which tensor output is
+    requested. Failing means the requested layers changed the tensors of a
+    layer, e.g. because the wave field is not propagated through layers
+    without tensor output."""
+    workdir = run_case(case, run)
+    ref_dir = run_case(ref_case, ref_run)
+    names = sorted(p.name for p in workdir.glob("T_*"))
+    assert names, "no T_* files written"
+    missing = [n for n in names if not (ref_dir / n).is_file()]
+    assert not missing, f"not written by {ref_case.name}/{ref_run.name}: {missing}"
+    differ = [n for n in names if (workdir / n).read_bytes() != (ref_dir / n).read_bytes()]
+    assert not differ, f"differ from {ref_case.name}/{ref_run.name}: {differ}"
+
+
+@pytest.mark.tier1
+def test_partial_tensor_runs_exist():
+    """Some refcalc case names an all-tensor run (tensors_as).
+
+    Without one, the parametrisation above is empty and pytest would only
+    skip test_partial_tensors_equal_all_tensor_run."""
+    assert PARTIAL_PARAMS, "no refcalc case sets tensors_as"

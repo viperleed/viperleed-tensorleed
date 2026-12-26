@@ -1320,11 +1320,14 @@ C******************************************************************
 
       DO ISTACK = 1,NSTACK,1
 
-C Michele Riva & Florian Kraushofer: add .and.(TENS(ISTACK).eq.1)
-C to prevent unnecessary calculation in case no tensor output
-C is required.
+C Propagate the wave field ADOWN through every layer below the top
+C one if any tensor is requested (ANY_TENS), also through layers
+C without tensor output: a tensor layer below them needs it. From
+C v1.7.2 up to and including v2.1.1 this was done only for layers
+C with tensor output, which gave wrong T_* below a layer >= 2
+C without output (fixed in v2.1.2).
 
-        IF ((ISTACK.ge.2).and.(TENS(ISTACK).eq.1)) THEN
+        IF ((ISTACK.ge.2).and.(ANY_TENS.eq.1)) THEN
 
 C  compute (plane-wave) wave-field onto and from current layer using the
 C  known wave-field from above

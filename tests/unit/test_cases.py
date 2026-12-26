@@ -48,6 +48,15 @@ def test_load_and_resolve(case_root):
     assert case.name == "c1" and case.runs[0].stdin.name == "FIN"
     assert case.runs[0].param.name == "PARAM" and case.runs[0].files == {}
     assert [p.name for p in expected_outputs(case, case.runs[0])] == ["T_1", "T_2", "fd.out"]
+    assert case.tensors_as is None
+
+
+def test_load_tensors_as(case_root):
+    """The case-level key tensors_as is loaded as written."""
+    toml = case_root / "refcalc/c1/case.toml"
+    toml.write_text('tensors_as = "c0/r0"\n' + toml.read_text())
+    (case,) = load_cases_from(case_root, "refcalc")
+    assert case.tensors_as == "c0/r0"
 
 
 @pytest.mark.parametrize("make_dir", [False, True], ids=["missing", "empty"])
