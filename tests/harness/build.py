@@ -15,7 +15,8 @@ hash covers the build mode, the flags, the full compiler version text and the re
 BLAS/LAPACK libraries (toolchain()), the PARAM file if used, and every
 file under TensErLEED/ except the in-tree build products (PRODUCT_DIRS;
 Makefile mode) or the program's source files (legacy mode), including their
-paths relative to the tree. The build fails if that hash changes during the build (the build must not modify the tree).
+paths relative to the tree. The build fails if that hash changes during the
+build (the build must not modify the tree).
 Concurrent processes (pytest -n, parallel suite runs) build each cache entry
 once: the build of an entry holds a lock file in tests/.build-cache.locks/,
 and processes waiting for it use the finished executable.

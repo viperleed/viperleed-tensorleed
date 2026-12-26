@@ -366,8 +366,9 @@ input, and sizing them with the number in use at each energy is stage 8c.
 Arrays for composite layers have size zero if the input has no composite
 layer (except `RG_PERP`, `XH`, `HGHD`, `ROM` and `TOM`, whose sizes do not
 depend on the subplanes), those for Bravais layers if it has no Bravais layer.
-`tests/tier1/test_reader_sizes.py` checks that the readers and counting functions give the sizes that
-`tests/harness/param_size.py` derives independently from the legacy input.
+`tests/tier1/test_reader_sizes.py` checks that the readers and counting
+functions give the sizes that `tests/harness/param_size.py` derives
+independently from the legacy input.
 
 Before it uses a count as a size or index, the reader checks it and stops
 (section 6): `IDEG` is 2, 3, 4 or 6; `NL1`, `NL2` >= 1 and `NL1*NL2` equals

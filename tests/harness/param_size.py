@@ -57,8 +57,8 @@ def derive_sizes(fin_text, explicit):
     energies). With explicit=None the FIN is a converted one (TL >= 3.0.0
     layout, see fin_convert.py) and holds these values itself. MNSUB, MNLMO
     and MNLM, which the legacy PARAM may set larger, are at their minimum.
-    ValueError if the FIN does not have the layout expected, or for LMAX < 2, where no size is correct (ref-calc writes past CAA at
-    LMAX = 1).
+    ValueError if the FIN does not have the layout expected, or for LMAX < 2,
+    where no size is correct (ref-calc writes past CAA at LMAX = 1).
     """
     if explicit is None:
         explicit = converted_values(fin_text)
