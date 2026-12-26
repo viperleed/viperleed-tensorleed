@@ -2,13 +2,17 @@
 
 Builds generate/refcalc_routines_legacy_driver.f against the baseline's
 legacy lib/lib.tleed.f (gfortran -w, -O2 and -O0), runs it on every input
-set defined in CASES below, checks that both builds give the same bits,
-and writes the inputs (stdin of the driver) and the summaries of the
-results to tier1/refcalc_routines/values.json, which
-tier1/test_refcalc_routines.py compares with tier1/refcalc_routines/driver.f90
-built against the tree under test. Covered: the copies of the layer
-matrices of the stacking; the search for the
-current beam in the beam set; CAAA, CELMG, LXGENT and CPPP
+set defined in CASES below, checks that both builds give the same bits, and
+writes the inputs (stdin of the driver) and the summaries of the results to
+tier1/refcalc_routines/values.json, which tier1/test_refcalc_routines.py
+compares with tier1/refcalc_routines/driver.f90 built against the tree under
+test. Covered: of the statements of ref-calc.f that are routines of their
+own in the free-form sources: the copies of the layer matrices of the
+stacking; the copies of the X-matrices of one Bravais layer; the waves
+passed to a layer in the tensor loop; the inner potential; the correction of
+TST; the parallel momenta; the search for the current beam in the beam set;
+the setup of a composite layer with repeated site types; the radius of the
+lattice sums. Of the setup: CAAA, CELMG, LXGENT and CPPP
 (arrays CAA, CLM, FAC, LX, LXI, LT, LXM, PPP) for every LMAX from 2 to 18,
 and SLIND (V, VL, JJS) for the lattices in LATTICES, one of them with an
 IDEG inconsistent with the lattices, so that the no-match result

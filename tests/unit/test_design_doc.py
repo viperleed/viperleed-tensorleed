@@ -18,36 +18,38 @@ import re
 
 import pytest
 
-LEGACY_SOURCES = ("src/refcalc.f90", "lib/lib.tleed.f")
+REFCALC_SOURCES = ("src/refcalc.f90", "lib/lib.tleed.f")
 DESIGN_DOC = "doc/refcalc-design.md"
 
 # Fixed form: a comment has C, c, * or ! in column 1; statements may start
-# with blanks or a tab. The free-form driver has no comment or continuation
-# line that these patterns could mistake for a statement.
+# with blanks or a tab. Free form: only ! starts a comment, so a statement in
+# column 1 may start with any letter. The free-form driver has no comment or
+# continuation line that these patterns could mistake for a statement.
 _UNIT = re.compile(r"^[ \t]*(?:[\w*]+[ \t]+)*(?:PROGRAM|SUBROUTINE|FUNCTION|ENTRY)"
                    r"[ \t]+(\w+)", re.I | re.M)
-_COMMON = re.compile(r"^[ \t]+COMMON[ \t]*(/[ \t]*\w*[ \t]*/)?", re.I | re.M)
+_COMMON = re.compile(r"^[ \t]*COMMON[ \t]*(/[ \t]*\w*[ \t]*/)?", re.I | re.M)
 
 
-def _legacy_text(tl_root):
-    """The text of the legacy ref-calc sources, without comment lines."""
+def _refcalc_text(tl_root):
+    """The text of the ref-calc sources, without comment lines."""
     tl = tl_root / "TensErLEED"
     lines = []
-    for source in LEGACY_SOURCES:
+    for source in REFCALC_SOURCES:
+        comment = ("!",) if source.endswith(".f90") else ("C", "c", "*", "!")
         lines += [line for line in (tl / source).read_text(errors="replace").splitlines()
-                  if line[:1] not in "Cc*!"]
+                  if not line.startswith(comment)]
     return "\n".join(lines)
 
 
 def _routine_names(tl_root):
-    """The names of all program units and entries of the legacy sources."""
-    return sorted({name.upper() for name in _UNIT.findall(_legacy_text(tl_root))})
+    """The names of all program units and entries of the ref-calc sources."""
+    return sorted({name.upper() for name in _UNIT.findall(_refcalc_text(tl_root))})
 
 
 def _common_names(tl_root):
-    """The COMMON blocks of the legacy sources: '/NAME/', or 'blank COMMON'."""
+    """The COMMON blocks of the ref-calc sources: '/NAME/', or 'blank COMMON'."""
     names = set()
-    for block in _COMMON.findall(_legacy_text(tl_root)):
+    for block in _COMMON.findall(_refcalc_text(tl_root)):
         name = re.sub(r"[ \t]", "", block).upper()
         names.add(name if name not in ("", "//") else "blank COMMON")
     return sorted(names)
