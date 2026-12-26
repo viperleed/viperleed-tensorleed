@@ -4,8 +4,9 @@ The inputs are the converted FINs (TL >= 3.0.0 layout) of the cases; the
 tests skip for a tree whose ref-calc does not read that layout.
 Each test corrupts one value of the input of ir100_2x1_o/E050_L06 (or of
 ag100_psformat2/E045_L06 for the checks of phase-shift format 2), or one size
-in its PARAM, so that exactly one check fires (all in the reader, except the
-energy range, which is checked in the energy loop), runs refcalc and checks
+in its PARAM, so that exactly one check fires (in the reader, in the driver's
+comparison of the reader's sizes with PARAM, or, for the energy range, in
+the energy loop), runs refcalc and checks
 that it stops with a non-zero exit code and the check's message on stderr,
 and that the message is not on stdout. The check of a negative EM (format 2
 only) is the exception: it prints its message on stdout and stops with exit
@@ -85,11 +86,14 @@ def _param(old, new):
 
 # (id, FIN text, PARAM text or None, message that must be on stderr)
 REJECTED = [
-    pytest.param(lambda: _fin("NSITE:", 4), None,
+    pytest.param(_converted,
+                 lambda: _param("MNSITE  = 3", "MNSITE  = 4"),
                  "NSITE .ne. MNSITE", id="nsite"),
-    pytest.param(lambda: _fin("NLTYPE:", 8), None,
+    pytest.param(_converted,
+                 lambda: _param("MNLTYPE = 7", "MNLTYPE = 8"),
                  "NLTYPE .ne. MNLTYPE", id="nltype"),
-    pytest.param(lambda: _fin("number of Bravais sublayers in layer 1", 4), None,
+    pytest.param(_converted,
+                 lambda: _param("MNSUB   = 3", "MNSUB   = 1"),
                  "Number of subplanes in layer type 1 exceeds dimension MNSUB",
                  id="nsub-above-mnsub"),
     pytest.param(lambda: _fin("number of Bravais sublayers in layer 2", 0), None,
@@ -138,10 +142,12 @@ REJECTED = [
                  "inconsistent with dimension MKNT = 86", id="knt"),
     pytest.param(lambda: _record("IDEG NL1 NL2", 3, 0), None,
                  "IDEG = 3 in the input differs from MIDEG = 2 in PARAM", id="ideg"),
-    pytest.param(lambda: _record("IDEG NL1 NL2", 4, 1), None,
-                 "NL1 = 4 in the input differs from MNL1 = 2 in PARAM", id="nl1"),
-    pytest.param(lambda: _record("IDEG NL1 NL2", 2, 2), None,
-                 "NL2 = 2 in the input differs from MNL2 = 1 in PARAM", id="nl2"),
+    pytest.param(_converted,
+                 lambda: _param("MNL1=2", "MNL1=4"),
+                 "NL1 = 2 in the input differs from MNL1 = 4 in PARAM", id="nl1"),
+    pytest.param(_converted,
+                 lambda: _param("MNL2=1", "MNL2=2"),
+                 "NL2 = 1 in the input differs from MNL2 = 2 in PARAM", id="nl2"),
     pytest.param(lambda: _record("NPUN (TL", 11), None,
                  "NPUN = 11 in the input differs from MNPUN = 12 in PARAM", id="npun"),
     pytest.param(lambda: _record("NPSI (TL", 43), None,
@@ -164,7 +170,8 @@ REJECTED = [
                  "Please enforce LMAX in input = MLMAX in PARAM", id="lmax"),
     pytest.param(lambda: _fin("PSFORMAT", 3), None,
                  "Phaseshift format incorrectly assigned", id="psformat"),
-    pytest.param(lambda: _fin("IFORM", 4, offset=2), None,
+    pytest.param(_converted,
+                 lambda: _param("MNEL = 3", "MNEL = 4"),
                  "NEL from phaseshift file not consistent with MNEL",
                  id="nel-psformat1"),
     # the one check that is not in the reader: it fires in the energy loop
@@ -203,7 +210,10 @@ def test_refcalc_rejects_wrong_number_of_elements_in_psformat2(tl_root, build_fl
     """The check of the number of elements of a phase-shift file of format 2 fires.
 
     Failing means the check is gone, or it reports on another channel."""
-    _assert_rejected(RUN_PS2.param, _fin("NEL", 3, run=RUN_PS2), None,
+    param = RUN_PS2.param.read_text()
+    assert param.count("MNEL = 2") == 1, "MNEL = 2 not found once in PARAM"
+    _assert_rejected(RUN_PS2.param, _converted(RUN_PS2),
+                     lambda: param.replace("MNEL = 2", "MNEL = 3"),
                      "NEL from phaseshift file not consistent with MNEL",
                      tl_root, build_flags, tmp_path)
 

@@ -38,7 +38,8 @@ below and switches the driver's calls over to them.
 
 Stages 1 to 7 and 8a are done; 8b and 8c are pending. `READIN` and `READGEO`
 live in `leed_input` as `read_input` and `read_geometry`, their stdout echo
-in `leed_output`, and the driver copies what they return into its
+in `leed_output`, the driver compares the sizes of what they return
+with `PARAM` (`check_input_sizes`, `check_geometry_sizes`) and copies it into its
 `PARAM`-sized arrays, which stage 8b removes. The energy-independent setup
 runs in `angular_coefficients` (`CAA`, `CLM`, the `(L,M)` permutations),
 `atomic_scattering` (`PPP`) and `bravais_layer` (`V`, `VL`, `JJS`, from the
@@ -358,9 +359,9 @@ least the count in the input) or explicit (reaches `ref-calc` only through
 `PARAM`). The tier-1 tests check that each strict value equals and each
 bound value covers what the input implies, and that a minimal `PARAM`
 derived from the input gives identical outputs. The port sizes every array
-from these derived values (stage 8b), never from a maximum; `NCA(LMAX)` and
-`NLMS(LMAX)` (the `DATA` tables in the driver) give the sizes of `CAA` and
-`CLM`.
+from these derived values (stage 8b), never from a maximum;
+`composite_layer_coefficient_count` and `matrix_coefficient_count` give the
+sizes of `CAA` and `CLM`.
 
 The four explicit values cannot be derived from the input and change
 results or parsing. The driver copies them from `PARAM` at start-up

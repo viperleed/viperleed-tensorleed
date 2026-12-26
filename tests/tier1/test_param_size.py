@@ -52,10 +52,7 @@ def test_refcalc_param_sizes_follow_from_input(case, run):
 _CHECK = re.compile(r"^[ \t]*if[ \t]*\(([^\n]+?)(?:/=|\.ne\.)([^\n]+?)\)[ \t]*then(.*?)"
                         r"^[ \t]*(?:end[ \t]*if|else)", re.I | re.M | re.S)
 _STOP = re.compile(r"^[ \t]*call[ \t]+stop_with_error\b", re.I | re.M)
-# NAME = MNAME in refcalc.f90: a local copy of a PARAM value
-_COPY = re.compile(r"^[ \t]+(\w+)[ \t]*=[ \t]*(M\w+)[ \t]*$", re.M)
 _NAME = re.compile(r"[A-Za-z]\w*")
-READERS = ("read_input", "read_geometry")
 
 
 def _param_definitions(text):
@@ -68,27 +65,10 @@ def _param_definitions(text):
     return defs
 
 
-def _reader_actuals(driver, reader, name):
-    """{dummy name: actual name} of the call of the reader name in the driver source.
-
-    The dummy names come from the subroutine statement in the free-form reader."""
-    call = re.search(rf"^[ \t]+CALL[ \t]+{name}[ \t]*\(((?:[^\n]*&\n)*[^\n]*)\)[ \t]*$",
-                     driver, re.I | re.M)
-    sub = re.search(rf"^[ \t]*subroutine[ \t]+{name}[ \t]*\(([^)]*)\)", reader, re.I | re.M)
-    assert call and sub, f"no {name} call in refcalc.f90 or no subroutine in leed_input.f90"
-    actuals = [a.strip() for a in re.sub(r"&\s*\n", "", call.group(1)).split(",")]
-    dummies = [d.strip() for d in re.sub(r"&\s*\n\s*&?", "", sub.group(1)).split(",")]
-    assert len(actuals) == len(dummies)
-    return {d.upper(): a.upper() for d, a in zip(dummies, actuals)}
-
-
 def _equality_checks(tl_root):
     """The sizes (SIZES names) compared in an if (a /= b) then ... call
-    stop_with_error of read_input or read_geometry."""
-    tl = tl_root / "TensErLEED"
-    reader = (tl / "lib" / "leed_input.f90").read_text()
-    driver = (tl / "src" / "refcalc.f90").read_text()
-    copies = {local.upper(): param.upper() for local, param in _COPY.findall(driver)}
+    stop_with_error of refcalc.f90."""
+    driver = (tl_root / "TensErLEED" / "src" / "refcalc.f90").read_text()
     defs = _param_definitions(Path(next(iter_runs(("refcalc",)))[1].param).read_text())
 
     def sizes(name):
@@ -98,35 +78,27 @@ def _equality_checks(tl_root):
         return {s for n in _NAME.findall(defs.get(name, "")) for s in sizes(n.upper())}
 
     found = set()
-    reader_names = {dummy: copies[actual]
-                    for name in READERS
-                    for dummy, actual in _reader_actuals(driver, reader, name).items()
-                    if actual in copies}
-    for lhs, rhs, block in _CHECK.findall(reader):
+    for lhs, rhs, block in _CHECK.findall(driver):
         if not _STOP.search(block):
             continue
         for word in _NAME.findall(lhs + " " + rhs):
-            if word.upper() in reader_names:
-                found |= sizes(reader_names[word.upper()])
+            found |= sizes(word.upper())
     return found
 
 
 def _require_reader(tl_root):
-    """Skip unless the tree has the reader whose checks the test reads."""
+    """Skip unless the tree has the free-form driver whose checks the test reads."""
     if not reads_converted_fin(tl_root):
-        pytest.skip("the tree has no lib/leed_input.f90, whose checks this test reads")
+        pytest.skip("the tree has no lib/leed_input.f90, hence no checks to read")
 
 
 @pytest.mark.tier1
 def test_strict_sizes_are_the_ones_ref_calc_checks(tl_root):
-    """The strict sizes are exactly those read_input and read_geometry compare (/=) and stop on.
+    """The strict sizes are exactly those refcalc.f90 compares (/=) with the input and stops on.
 
-    The checks are read from lib/leed_input.f90 (if (a /= b) then ... call
-    stop_with_error), their variables traced to PARAM through the actual
-    arguments of the reader's call in refcalc.f90, its copies (NSITE = MNSITE) and the
-    PARAMETER definitions (MLMAX1 = MLMAX+1). Explicit sizes in the same
-    checks (MNL1*MNL2 against MKNBS) do not count, and no bound size is
-    among them. Failing means SIZES classifies a size differently from the
+    The checks are read from the driver (if (a /= b) then ... call
+    stop_with_error), PARAM names traced through the PARAMETER definitions.
+    Explicit sizes do not count, and no bound size is among them. Failing means SIZES classifies a size differently from the
     source."""
     _require_reader(tl_root)
     explicit = {name for name, kind in KIND.items() if kind == EXPLICIT}
@@ -136,10 +108,10 @@ def test_strict_sizes_are_the_ones_ref_calc_checks(tl_root):
 
 @pytest.mark.tier1
 def test_explicit_sizes_are_the_ones_ref_calc_checks_against_its_records(tl_root):
-    """Every explicit size is compared with its record of the input by read_input.
+    """Every explicit size is compared with its record of the input by the driver.
 
     The explicit sizes (IDEG, NL1, NL2, NPUN, NPSI) cannot be derived from a
-    legacy FIN, but the TL >= 3.0.0 FIN holds them and the reader stops
+    legacy FIN, but the TL >= 3.0.0 FIN holds them and ref-calc stops
     unless they equal the PARAM values. Failing means a record is read
     without a check, so PARAM and FIN could disagree silently."""
     _require_reader(tl_root)

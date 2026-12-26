@@ -64,6 +64,12 @@ module leed_types
     type(atom_sites) :: sites
     !> The layer types; index as in the input.
     type(layer_type), allocatable :: layer_types(:)
+    !> Number of Bravais layer types (one subplane); NBRAV.
+    integer :: n_bravais = 0
+    !> Number of composite layer types (more than one subplane).
+    integer :: n_composite = 0
+    !> Largest number of subplanes of a layer type.
+    integer :: max_subplanes = 0
     !> 0 if a bulk calculation is required, 1 if not; TSLAB.
     integer :: bulk_slab = 0
     !> Interlayer vector between bulk units in atomic units; ASA.

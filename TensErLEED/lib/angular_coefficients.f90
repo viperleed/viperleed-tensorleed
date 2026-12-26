@@ -15,6 +15,7 @@ module angular_coefficients
 
   private
 
+  public :: composite_layer_coefficient_count, matrix_coefficient_count
   public :: composite_layer_coefficients, matrix_coefficients, &
             lm_permutations
 
@@ -251,12 +252,65 @@ contains
     blm = real(((-1.0_dp)**ic) * a * b * c, sp)
   end function harmonics_product_integral
 
+  !> Number of coefficients composite_layer_coefficients computes for lmax
+  !! (legacy NCA).
+  pure function composite_layer_coefficient_count(lmax) result(count)
+    integer, intent(in) :: lmax  !< largest angular momentum l
+    integer :: count
+
+    integer :: i, j, l1, l2, m1, m2, lmin
+
+    count = 0
+    do i = 1, (lmax + 1)**2
+      l1 = int(sqrt(real(i - 1, sp) + 0.00001_sp))
+      m1 = i - l1 - l1 * l1 - 1
+      do j = 1, (lmax + 1)**2
+        l2 = int(sqrt(real(j - 1, sp) + 0.00001_sp))
+        m2 = j - l2 - l2 * l2 - 1
+        if (i == j) then
+          if (m1 > 0) cycle
+        else
+          if (l1 < l2 .or. (l1 == l2 .and. abs(m1) < abs(m2))) cycle
+        end if
+        lmin = max(abs(l1 - l2), abs(m2 - m1) + mod(abs(l1 - l2) + abs(m2 - m1), 2))
+        count = count + max(0, (l1 + l2 - lmin + 2) / 2)
+      end do
+    end do
+  end function composite_layer_coefficient_count
+
+  !> Number of coefficients matrix_coefficients computes for lmax (legacy
+  !! NLMS).
+  pure function matrix_coefficient_count(lmax) result(count)
+    integer, intent(in) :: lmax  !< largest angular momentum l
+    integer :: count
+
+    integer :: ii, il2, i2, il3, i3, l2, l3, m2, m3, la1
+
+    count = 0
+    do ii = 0, 1
+      do il2 = 1, lmax + ii
+        l2 = il2 - ii
+        m2 = -l2 + 1 - ii
+        do i2 = 1, il2
+          do il3 = 1, lmax + ii
+            l3 = il3 - ii
+            m3 = -l3 + 1 - ii
+            do i3 = 1, il3
+              la1 = max(abs(l2 - l3), abs(m2 - m3))
+              count = count + max(0, (l2 + l3 - la1 + 2) / 2)
+              m3 = m3 + 2
+            end do
+          end do
+          m2 = m2 + 2
+        end do
+      end do
+    end do
+  end function matrix_coefficient_count
+
   !> Clebsch-Gordan coefficients for the composite layer, in the order in
   !! which the composite-layer propagators use them (legacy CAAA).
   !!
-  !! caa must hold the coefficients: the legacy size NCA(lmax) of the
-  !! driver. At lmax = 1 the legacy routine writes past that size; the
-  !! behaviour is kept.
+  !! caa must hold composite_layer_coefficient_count(lmax) elements.
   subroutine composite_layer_coefficients(lmax, caa)
     integer, intent(in) :: lmax  !< largest angular momentum l
     real(sp), intent(out) :: caa(:)

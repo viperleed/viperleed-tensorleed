@@ -7,8 +7,8 @@ the executable. Each size is one of three kinds (SIZES, the column 'kind'):
   bound:    the value only needs to be at least the count in the input;
   explicit: the value cannot be derived from a legacy FIN (IDEG, NL1/NL2,
             NPUN, NPSI); it is taken from the run's PARAM. The TL >= 3.0.0
-            FIN holds them in records of their own, and the ref-calc
-            reader stops unless they equal the PARAM values.
+            FIN holds them in records of their own, and ref-calc
+            stops unless they equal the PARAM values.
 derive_sizes reads the stdin input of ref-calc ("FIN", which also holds the
 phase shifts) with the explicit values and returns every size, bounds at
 their minimum. param_text writes a PARAM file as viperleed's writePARAM
@@ -56,10 +56,10 @@ SIZES = (
     Size("MNEL", STRICT, "FIN phase-shift block: NEL on its first line; READIN "
                          "stops unless equal"),
     Size("MLMAX", STRICT, "FIN: LMAX line; READIN stops unless LMAX = MLMAX"),
-    Size("MNLMO", BOUND, "FIN: NCA(LMAX), the size of CAA used (refcalc.f90 DATA "
-                         "NCA); no check"),
-    Size("MNLM", BOUND, "FIN: NLMS(LMAX), the size of CLM used (refcalc.f90 DATA "
-                        "NLMS); no check"),
+    Size("MNLMO", BOUND, "FIN: the size of CAA used at LMAX "
+                         "(composite_layer_coefficient_count); no check"),
+    Size("MNLM", BOUND, "FIN: the size of CLM used at LMAX "
+                        "(matrix_coefficient_count); no check"),
     Size("MNSITE", STRICT, "FIN geometry: NSITE; READGEO stops unless equal"),
     Size("MNLTYPE", STRICT, "FIN geometry: NLTYPE; READGEO stops unless equal"),
     Size("MNBRAV", STRICT, "FIN geometry: layer types with one subplane; READGEO "
@@ -71,7 +71,7 @@ SIZES = (
 KIND = {s.name: s.kind for s in SIZES}
 
 # Sizes of CAA (NCA) and CLM (NLMS) for LMAX = 1..18, as in viperleed's
-# writePARAM (iorefcalc.py:247-250); refcalc.f90's DATA NLMS has 0 for LMAX = 1.
+# writePARAM (iorefcalc.py:247-250); the legacy DATA NLMS has 0 for LMAX = 1.
 MNLMO_BY_LMAX = (1, 70, 264, 759, 1820, 3836, 7344, 13053, 21868, 34914, 53560,
                  79443, 114492, 160952, 221408, 298809, 396492, 518206)
 MNLM_BY_LMAX = (1, 76, 284, 809, 1925, 4032, 7680, 13593, 22693, 36124, 55276,
