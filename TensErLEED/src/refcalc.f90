@@ -439,10 +439,6 @@
 
 !  end header - begin actual computation
 
-! AMI TODO: allocate some arrays here to reduce the bss size of the executable
-! Allocate() TH, RG, GH etc.
-
-
   EMACH = memach
 
 !*************************************************************

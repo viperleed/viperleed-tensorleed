@@ -1,10 +1,12 @@
 # ref-calc: design of the free-form port
 
-The reference-calculation program `ref-calc` (executable `refcalc`) was, as
-legacy code, the main program `LEED` in `src/ref-calc.f` plus the routine
-library `lib/lib.tleed.f`, both fixed-form, with array sizes from the
+The reference-calculation program `ref-calc` was, as legacy code, the main
+program `LEED` in `src/ref-calc.f` plus the routine library
+`lib/lib.tleed.f`, both fixed-form, with array sizes compiled in from the
 `PARAM` include file. It is now the free-form driver `src/refcalc.f90` plus
-modules in `lib/`; the array sizes still come from `PARAM`. This document
+modules in `lib/`; it takes every array size from the input, so one
+executable, `TensErLEED/bin/ref-calc` as `make` builds it, serves every
+input, whatever its `LMAX` (2 to 18). This document
 fixes where each legacy routine and each COMMON block goes in the free-form
 port, the storage-association tricks of the legacy code that the port must
 keep or undo on purpose, and the conventions of the new files.
@@ -31,22 +33,21 @@ below and switches the driver's calls over to them.
 | 5 | Composite layers (Beeby inversion) |
 | 6 | Bulk (layer doubling) and layer stacking |
 | 7 | Top layer, intensities, tensors, output files |
-| 8a | Driver in free form; remaining COMMON blocks and dead code removed; `lib/lib.tleed.f` out of the `ref-calc` build and trimmed to `delta`'s routines; arrays still sized by `PARAM`, outputs byte-identical |
-| 8b | Sizes derived from the input, `PARAM` removed, one Makefile build for every `LMAX`; checks on the input replace the cross-checks against `PARAM` |
+| 8a | Driver in free form; remaining COMMON blocks and dead code removed; `lib/lib.tleed.f` out of the `ref-calc` build and trimmed to `delta`'s routines; outputs byte-identical |
+| 8b | Array sizes derived from the input, one Makefile build for every `LMAX`; checks on the input |
 | 8c | Beam arrays allocated per energy, for the number of beams in use instead of the maximum |
-| 9 | viperleed: for TensErLEED >= 3.0.0, no `PARAM` and no run-time compilation of `ref-calc`; writes the input-only sizes of section 5 into the input |
+| 9 | viperleed: for TensErLEED >= 3.0.0, no `PARAM` and no run-time compilation of `ref-calc`; writes the input-only values of section 5 into the input |
 
-Stages 1 to 7 and 8a are done; 8b and 8c are pending. `READIN` and `READGEO`
+Stages 1 to 7, 8a and 8b are done; 8c is pending. `READIN` and `READGEO`
 live in `leed_input` as `read_input` and `read_geometry`, their stdout echo
-in `leed_output`, the driver compares the sizes of what they return
-with `PARAM` (`check_input_sizes`, `check_geometry_sizes`) and copies it into its
-`PARAM`-sized arrays, which stage 8b removes. The energy-independent setup
-runs in `angular_coefficients` (`CAA`, `CLM`, the `(L,M)` permutations),
-`atomic_scattering` (`PPP`) and `bravais_layer` (`V`, `VL`, `JJS`, from the
-`lattice` type); the driver keeps its `PARAM`-sized arrays for the legacy
-consumers and passes them to the ported routines. The constants of
-`src/GLOBAL` and `pi` live in `constants`; only `delta`'s fixed-form sources
-still include `GLOBAL`.
+in `leed_output`. The readers allocate what they return with the counts in
+the input, and the driver allocates its arrays once, before the energy loop,
+with these sizes and those that follow from `LMAX` (section 5). The
+energy-independent setup runs in `angular_coefficients` (`CAA`, `CLM`, the
+`(L,M)` permutations), `atomic_scattering` (`PPP`) and `bravais_layer` (`V`,
+`VL`, `JJS`, from the `lattice` type). The constants of `src/GLOBAL` and `pi`
+live in `constants`; only `delta`'s fixed-form sources still include
+`GLOBAL`.
 
 Stage 4 adds the atomic t-matrices to `atomic_scattering` (`atomic_tmatrix`,
 with `thermal_phase_shifts` and `spherical_bessel` as private helpers, and
@@ -116,7 +117,7 @@ Makefile in dependency order (modules first).
 |---|---|---|---|
 | `lib/kinds.f90` | `kinds` | kind parameters `sp`, `dp` | 1 |
 | `lib/constants.f90` | `constants` | physical and numerical constants: `bohr`, `hartree`, `memach` (the `PARAMETER`s of `src/GLOBAL`), `pi` (the legacy single-precision literal), `kappa_offset` (the legacy literal added to `-2*VPI` under the square roots) | 3 |
-| `lib/leed_types.f90` | `leed_types` | derived types replacing the COMMON blocks and the `PARAM` sizes (section 4) | created 2, extended by each later stage |
+| `lib/leed_types.f90` | `leed_types` | derived types replacing the COMMON blocks, their components sized from the input (section 4) | created 2, extended by each later stage |
 | `lib/leed_input.f90` | `leed_input` | reader: parses the input on stdin into `leed_types` | 2 |
 | `lib/leed_output.f90` | `leed_output` | writer: stdout log, `fd.out`, `amp.out`, tensor files | created 2 (input echo), files 7, done |
 | `lib/angular_coefficients.f90` | `angular_coefficients` | Clebsch-Gordan/Gaunt coefficients, factorials, index tables | 3 |
@@ -126,7 +127,6 @@ Makefile in dependency order (modules first).
 | `lib/composite_layer.f90` | `composite_layer` | Beeby inversion for composite layers, interlayer propagators, tensor storage | 5, done; 8a, done (`set_up_composite_layer`) |
 | `lib/layer_stacking.f90` | `layer_stacking` | layer doubling for the bulk, stacking of the layers above it | 6, done; 8a, done (`load_layer_matrices`) |
 | `lib/surface_amplitudes.f90` | `surface_amplitudes` | top layer, outgoing amplitudes, intensities, tensor amplitudes | 7, done; 8a, done (`propagate_to_layer`) |
-| `src/param_sizes.f` | `param_sizes` | the `PARAM` sizes as a module for the driver; fixed form, because `PARAM` is fixed-form source | 8a, removed in 8b |
 | `src/refcalc.f90` | program `refcalc` | free-form driver; replaced the legacy `src/ref-calc.f` | 8a, done |
 
 `lib/lib.tleed.f` stays the library the program `delta` links (section 3).
@@ -173,7 +173,7 @@ Column "I/O" marks routines that read or write files; their I/O moves to
 | `TAUMAT` | `lib.tleed.f` | `composite_layer` | 5, done | `subplane_scattering`; takes the `lattice` type and an `energy_point` |
 | `TAUY_SIMPLE` | `lib.tleed.f` | `composite_layer` | 5, done | `tau_ylm` (private) |
 | `THMAT` | `lib.tleed.f` | `composite_layer` | 5, done | `beeby_matrix` (private) |
-| `GHMAT` | `lib.tleed.f` | `composite_layer` | 5, done | `interplanar_propagators`, with the private helpers `add_reciprocal_terms` and `fill_symmetric_elements` (the symmetric fill-in shared with `propagator_from_sum`) and `decode_lm` (the (l,m) decoding); one work buffer with both shapes explicit (section 4.2); `NUGH` is modified in place, as in the legacy routine; `L2M = 2*MLMAX + 1` sizes the direct-sum loops, so extra terms are computed and unused (kept; no effect on any output) |
+| `GHMAT` | `lib.tleed.f` | `composite_layer` | 5, done | `interplanar_propagators`, with the private helpers `add_reciprocal_terms` and `fill_symmetric_elements` (the symmetric fill-in shared with `propagator_from_sum`) and `decode_lm` (the (l,m) decoding); one work buffer with both shapes explicit (section 4.2); `NUGH` is modified in place, as in the legacy routine; `L2M = 2*LMAX + 1` sizes the direct-sum loops, so extra terms are computed and unused (kept; no effect on any output) |
 | `GHD` | `lib.tleed.f` | `composite_layer` | 5, done | `direct_propagator_sum` (private) |
 | `GHSC` | `lib.tleed.f` | `composite_layer` | 5, done | `propagator_from_sum` (private) |
 | `SB` | `lib.tleed.f` | `composite_layer` | 5, done | `spherical_hankel` (private; computes the Hankel functions of the first kind, `atomic_scattering` has its own `spherical_bessel`) |
@@ -219,7 +219,7 @@ legacy code.
 | blank COMMON | `LEED` (`E,AK21,AK31,VPI,TV,EMACH`, now `E,VPI,TV,EMACH`); `GET_TOPLAY_PROPAGATORS` (`E,AK2,AK3`); `DBGT_MOD`, `DBLGAS_MOD`, `GHD`, `GHMAT`, `RTINV_SIMPLE`, `SUBRAS_BLAS`, `TAUMAT` (`E,AK2,AK3,VPI`); `RSMF_SIMPLE` (`E,AK2,AK3,VPI,TV`); `RINT_SIMPLE` (`E,CK2,CK3,VPI`); `FMAT` (`E,AK,VPI` with `AK(2)`) | `leed_types`: energy point (energy, k-parallel of the incident beam for which the layer matrices are computed, imaginary inner potential); `TV` a cell-area argument of `RSMF_SIMPLE`; `EMACH` the named constant `MEMACH` |
 | `/SL/` | `LEED`, `READIN`, `GHD`, `GHMAT` (`ARA1,ARA2,ARB1,ARB2,RBR1,RBR2,NL1,NL2`); `FMAT`, `SLIND`, `TAUMAT` (`BR1,BR2,AR1,AR2,RAR1,RAR2,NL1,NL2`) | `leed_types`: lattice (substrate and superlattice vectors, superlattice reciprocal vectors, `NL1`, `NL2`) |
 | `/MS/` | `LEED`, `READIN`, `RSMF_SIMPLE`, `SUBRAS_BLAS` (`LMAX,EPS,LITER`); `RTINV_SIMPLE` (`LMAX,EPS1,LITER`) | `leed_types`: control parameters |
-| `/ADS/` | `LEED`, `GET_TOPLAY_PROPAGATORS`, `OUTXIST`, `READIN` (`ASE,VPIS,VPIO,VV`) | `leed_types`: `ASE`, `VPIS`, `VPIO` with the inner potential; `VV` (real inner potential at the current energy) with the energy point |
+| `/ADS/` | `LEED`, `GET_TOPLAY_PROPAGATORS`, `OUTXIST`, `READIN` (`ASE,VPIS,VPIO,VV`) | `leed_types`: `ASE`, `VPIS`, `VPIO` with the inner potential; `VV` (real inner potential at the current energy) is a driver variable |
 | `/INPOT/` | `LEED`, `READIN` (`EM,C1,...,C8,WORKFN`) | `leed_types`: inner-potential model, components default-initialised to zero |
 | `/MPT/` | `LEED` (`NA,NS,ID,LAY,L1,NTAU,TSTS,TV1,DCUTS,NOPT,NEW`); `RTINV_SIMPLE` (`NA,NS,ID,LAY,LM,NTAU,TST,TV,DCUT,NOPT,NEW`) | gone: its members are arguments of `composite_layer_matrices`; `ID`, `NOPT` and `NEW` dropped |
 | `/MFB/` | `RTINV_SIMPLE` (`GP,L1`); `MFOLT_SIMPLE` (`GP,LM`) | gone: `GP(2)` and `LM` (`lmax + 1`) are arguments of `reflection_transmission_element` |
@@ -284,40 +284,35 @@ Hazards of each block:
 
 ### 4.2 Storage association the port must keep or undo deliberately
 
-- **Matrices packed with leading dimension `NT` in `MKNT`-sized arrays.**
-  `LEED` declares the beam-space matrices with the maximum beam count, e.g.
-  `ROP(MKNT,MKNT)`, `RAMP(MKNT,MKNT)`, `S1(MKNT,MKNT)`, `CYLM(MKNT,MLMMAX)`,
-  `RG(2,MNSUB,MKNT)`, and passes them to dummies declared with `NT`, the
-  number of beams in use at the current energy (`BEAMS`), e.g.
-  `RA(NT,NT)` in `RSMF_SIMPLE`, `R_TOP(NT,NT)` and `CYLM(NT,LMMAX)` in
-  `RTINV_SIMPLE`, `RAMP(N,N)` in `DBLGAS_MOD` and `DBGT_MOD` (`combine_bulk_layers` and
-  `stack_layer` take the same buffers as dummies `(n,n)`). For
-  `NT < MKNT` the callee's matrix is packed into the first `NT*NT`
-  elements, and the driver's element `(I,J)` is not the callee's. The
-  driver copies these matrices to and from the per-layer stores
-  `REPSTO(MNLTYPE,MKNT,MKNT)` etc. over the full `MKNT` range, which moves
-  the packed data intact. The port either keeps one consistent view (arrays
-  allocated `NT` by `NT` per energy, the per-energy sizing of stage 8c) or
-  keeps packed buffers; mixing the two views breaks results only for
-  energies with `NT < MKNT`. The same holds for the arrays `LEED` sizes
-  with `PARAM` maxima and passes to `RTINV_SIMPLE`, which declares them with
-  the dimensions of the current layer: `TAU(MLMT,MLEV)` as `TAU(LMT,LEV)`,
-  `XEV(MLEV,MLEV2)` as `XEV(LEV,LEV2)`, `GH(MLMG,MLMMAX)` as
-  `GH(LMG,LMMAX)`, `TH(MLMNI,MLMNI)` as `TH(LMNI,LMNI)` (`th(lmn,lmn)` in
-  the port) and the vectors `TS`, `TAUG`, `TAUGM`, `XH`, `RG1`, `RG2` and
-  `HGHD`. Likewise the arrays `LEED` sizes with the sublayer maxima `MNSUB`
-  and `MNSUB2` and passes to `RTINV_SIMPLE` and on to `SRTLAY`, `GHMAT` and
-  `COPYPOS`, which declare them with the sublayer count `NLAY` of the
-  current layer and `NLAY2 = NLAY*(NLAY-1)/2`: `POS(MNSUB,3)` and
-  `POSS(MNSUB,3)` as `POS(NLAY,3)`, `POSS(NLAY,3)`, `MGH(MNSUB,MNSUB)` as
-  `MGH(NLAY,NLAY)` and `DRL(MNSUB2,3)` as `DRL(NLAY2,3)`, whose elements
-  move for `NLAY < MNSUB`, and the vectors `LPS`, `LPSS`, `NORD`
-  (`MNSUB`), `TEST`, `NUGH`, `NGEQ` (`MNSUB2`) and `IPL` (`MLMNI` as
-  `LMN`), which keep their element order. The port keeps these
-  as packed leading parts of the larger arrays (sized by stage 8b from the
-  derived values, they are packed exactly).
+- **Matrices packed with leading dimension `NT` in `KNT`-sized arrays.**
+  The driver allocates the beam-space matrices with the total number of beams
+  in the input, `KNT` (legacy `MKNT`), e.g. `ROP(KNT,KNT)`, `RAMP(KNT,KNT)`,
+  `S1(KNT,KNT)`, `CYLM(KNT,LMMAX)`, `RG(2,NCSUB,KNT)`, and passes them to
+  dummies declared with `NT`, the number of beams in use at the current
+  energy (`select_beams`), e.g. `ra(nt,nt)` in `bravais_layer_matrices`,
+  `combine_bulk_layers` and `stack_layer` (dummies `(n,n)`). For `NT < KNT`
+  the callee's matrix is packed into the first `NT*NT` elements, and the
+  driver's element `(I,J)` is not the callee's. The driver copies these
+  matrices to and from the per-layer stores `REPSTO(NLTYPE,KNT,KNT)` etc.
+  and zeroes them over the full `KNT` range, which moves the packed data
+  intact; the blocks between beam sets rely on those zeros. Mixing the two
+  views breaks results only for energies with `NT < KNT`; arrays allocated
+  `NT` by `NT` per energy are stage 8c. The same holds for the work arrays of
+  `composite_layer_matrices` whose sizes depend on the layer: the driver
+  allocates them for the largest number of subplanes `NCSUB` of any layer
+  type (0 without composite layers), with `NSUB2MAX = NCSUB*(NCSUB-1)/2` and
+  `LMNMAX = NCSUB*LMMAX`, and a layer with fewer subplanes (or fewer site
+  types) uses the packed leading part: `TAU(LMNMAX,LEV)` as `TAU(LMT,LEV)`,
+  `GH(2*NSUB2MAX*LMMAX,LMMAX)` as `GH(LMG,LMMAX)`, `TH(LMNMAX,LMNMAX)` as
+  `th(lmn,lmn)`, `POS(NCSUB,3)` and `POSS(NCSUB,3)` as `(NLAY,3)`,
+  `MGH(NCSUB,NCSUB)` as `(NLAY,NLAY)` and `DRL(NSUB2MAX,3)` as
+  `DRL(NLAY2,3)`, whose elements move for `NLAY < NCSUB`, and the vectors
+  `TS`, `TAUG`, `TAUGM`, `RG1`, `RG2`, `LPS`, `LPSS`, `NORD`, `TEST`, `NUGH`,
+  `NGEQ` and `IPL`, which keep their element order. `XEV(LEV,LEV2)`,
+  `XH(LEV)` and `HGHD(L2M)` depend on `LMAX` only and are exact.
 - **Element-as-array passing.**
-  - `TENSOV(2,MLMN,MKNT,MNCOMP)`: `LEED` passes `TENSOV(1,1,1,LCOMP(...))`
+  - `TENSOV(2,MLMN,MKNT,MNCOMP)`, allocated `(2,LMNMAX,KNT,NCOMP)` in the
+    port: `LEED` passes `TENSOV(1,1,1,LCOMP(...))`
     to `RTINV_SIMPLE` and `FINALOV`, which declare `TSTORE(2,LMN,NT)`: one
     composite layer's slice, re-shaped and packed with `LMN` and `NT`. The
     port passes the explicit section `tensov(:,:,:,k)`, which is contiguous,
@@ -353,27 +348,44 @@ Hazards of each block:
 
 ## 5. Sizes and the input-only values
 
-Every `PARAM` value is classified in `tests/harness/param_size.py`: strict
-(`READIN`/`READGEO` stop unless it equals the count in the input), bound (at
-least the count in the input) or explicit (reaches `ref-calc` only through
-`PARAM`). The tier-1 tests check that each strict value equals and each
-bound value covers what the input implies, and that a minimal `PARAM`
-derived from the input gives identical outputs. The port sizes every array
-from these derived values (stage 8b), never from a maximum;
-`composite_layer_coefficient_count` and `matrix_coefficient_count` give the
-sizes of `CAA` and `CLM`.
+The input determines every array size; no maximum is configured when
+`ref-calc` is built. `read_input` and `read_geometry` allocate the components
+of their results while they read, and the driver allocates its arrays once
+from the returned sizes, before the energy loop (`V`, `VL` and `JJS` before
+the geometry is read, because `sublattice_equivalences` runs first). No array
+is allocated per energy: the beam arrays have the total number of beams of the
+input, and sizing them with the number in use at each energy is stage 8c.
 
-The four explicit values cannot be derived from the input and change
-results or parsing. The driver copies them from `PARAM` at start-up
-(`IDEG = MIDEG`, `NL1 = MNL1`, `NL2 = MNL2`, `NPUN = MNPUN`,
-`NT0 = MNT0`, `NPSI = MNPSI`):
+| Sizes | From |
+|---|---|
+| beams `KNT`, beam sets `KNBS = NL1*NL2`, output beams `NPUN = NT0`, phase-shift energies `NPSI`, elements `NEL` | the input of `read_input` |
+| site types `NSITE`, layer types `NLTYPE`, Bravais and composite layer types, largest number of subplanes `NNSUB`, stacked layers `NSTACK` | the input of `read_geometry` |
+| `LMMAX`, `LEV`, `LOD`, `KLM`, `NFAC`, `NN1`, `NN2`, `NN3` | `LMAX` |
+| `CAA`, `CLM` | `LMAX`, through `composite_layer_coefficient_count` and `matrix_coefficient_count` |
+
+Arrays for composite layers have size zero if the input has no composite
+layer, those for Bravais layers if it has no Bravais layer. `tests/tier1/test_reader_sizes.py` checks that the
+readers and counting functions give the sizes that
+`tests/harness/param_size.py` derives independently from the legacy input.
+
+Before it uses a count as a size or index, the reader checks it and stops
+(section 6): `IDEG` is 2, 3, 4 or 6; `NL1`, `NL2` >= 1 and `NL1*NL2` equals
+the superlattice/substrate area ratio, rounded to the nearest integer;
+`NPUN`, `NSITE`, `NLTYPE`, `NSTACK`, `NEL` and each beam-set size >= 1;
+`NPSI` >= 2; `LMAX` in 2 to 18; each entry of `NPU` within the beam list; `EM`
+not negative.
+
+The legacy program takes four values from `PARAM` that cannot be derived
+from its input and change results or parsing: `IDEG`, the repetitions `NL1`,
+`NL2`, the number of output beams `NPUN` and the number of phase-shift
+energies `NPSI`.
 
 | Value | Enters |
 |---|---|
-| `IDEG` (`MIDEG`) | `READIN` to `SLIND` (`JJS(NL,IDEG)`) and `FMAT` (sector sum over `IDEG` sublattice orientations, `SCC`, `SA`) |
-| `NL1`, `NL2` (`MNL1`, `MNL2`) | `/SL/`; `SLIND`'s coset grid; `READIN` reads `NL1*NL2` beam sets |
-| `NPUN` (`MNPUN`) | `READIN` reads `NPU(1:NPUN)`; `write_spectrum_header` (headers of `fd.out`, `amp.out`) and `select_beams`; `NT0 = MNT0`, equal to it, is the number of exit beams of the tensor loop in `LEED` and the length of `XIST` written by `write_tensor_energy` |
-| `NPSI` (`MNPSI`) | `READIN`'s phase-shift energy loops, and so where `READGEO` starts reading |
+| `IDEG` | `sublattice_equivalences` (`JJS(NL,IDEG)`) and `lattice_sums` (sector sum over `IDEG` sublattice orientations) |
+| `NL1`, `NL2` | the `lattice` type; the coset grid of `sublattice_equivalences`; `read_input` reads `NL1*NL2` beam sets |
+| `NPUN` | `read_input` reads `NPU(1:NPUN)`; `write_spectrum_header` (headers of `fd.out`, `amp.out`) and `select_beams`; `NT0`, equal to it, is the number of exit beams of the tensor loop and the length of `XIST` written by `write_tensor_energy` |
+| `NPSI` | the phase-shift energy loops of `read_input`, and so where `read_geometry` starts reading |
 
 For TensErLEED >= 3.0.0 the input carries these values in three records,
 each next to the data it sizes; the reader requires all three, and text
@@ -404,10 +416,10 @@ starting in column 46 as for `IFORM`):
    44                                        NPSI (TL >= 3.0.0)
 ```
 
-The ported reader reads only this format. As long as `PARAM` exists, it
-stops when a value differs from its `PARAM` counterpart. viperleed writes
-these records from stage 9 on; until then the test suite converts each
-frozen input for the tree under test (`tests/harness/fin_convert.py`),
+The reader reads only this format and stops if a record is missing or short.
+viperleed writes these records from stage 9 on; until then the test suite
+converts each frozen input for the tree under test
+(`tests/harness/fin_convert.py`), with the values of the case's `PARAM` file,
 while the legacy program reads the original. The output formats do not
 change.
 
@@ -416,8 +428,8 @@ change.
 - **Standard and headers.** New files are free-form Fortran 2018 and compile
   with `-std=f2018` (`STD_FFLAGS` in the Makefile;
   `tests/unit/test_makefile.py` checks every free-form file the Makefile
-  lists); the fixed-form `src/param_sizes.f` is exempt, as are `delta`'s
-  sources, `lib/lib.tleed.f` among them. Each file starts with a Doxygen
+  lists); `delta`'s fixed-form sources, `lib/lib.tleed.f` among them, are
+  exempt. Each file starts with a Doxygen
   `\file`/`\brief` header as in `lib/kinds.f90`; history and attribution
   comments of the ported legacy routines move with them. Headers do not
   claim a language version ("Fortran 90 version").
@@ -444,8 +456,8 @@ change.
   are allocatable, never automatic; workspace buffers are allocated once
   and passed explicitly; no array temporaries for large arrays (checked
   with `-Warray-temporaries`).
-- **Errors.** Invalid input or inconsistent sizes stop with a message on
-  stderr and a non-zero exit code.
+- **Errors.** Invalid input stops with a `ref-calc:` message on stderr and a
+  non-zero exit code.
 - **File names.** viperleed (before TensErLEED 3.0.0) builds `ref-calc`
   from the first matches of `lib/lib.tleed*` and `src/ref-calc*`, and
   `delta` from `lib/lib.tleed*`, `lib/lib.delta*` and `src/delta*`; it builds
@@ -458,10 +470,9 @@ change.
 Choices made here:
 
 1. `SLIND` in stage 3 (energy-independent set-up) although `READIN`
-   (stage 2) called it; the driver calls the port after the ported reader
-   with the reader's `lattice` and still copies the lattice into `/SL/`
-   for `FMAT`, `GHD`, `GHMAT` and `TAUMAT` (`SLIND` writes nothing on stdout,
-   so the stdout order is unchanged).
+   (stage 2) called it; the driver calls the port with the reader's
+   `lattice`, before `read_geometry` (`SLIND` writes nothing on stdout, so
+   the stdout order is unchanged).
 2. `BEAMS` in stage 4 (first stage running the per-energy computation),
    as `select_beams` in `beam_selection`; `DECIDE` in stage 7 with the
    exit-beam loop of the tensor output. Settled for stage 4: `BEAMS` does
@@ -480,10 +491,10 @@ Choices made here:
 5. `leed_output` created in stage 2 for the input echo on stdout of
    `READIN`/`READGEO`; the output files in stage 7.
 6. The driver stayed fixed-form `src/ref-calc.f` until stage 8a, which
-   replaced it with `src/refcalc.f90`; `PARAM` reaches it through
-   `src/param_sizes.f` until stage 8b.
+   replaced it with `src/refcalc.f90`; stage 8b allocates its arrays from
+   the input.
 7. The input-only values of section 5 change the input format (records
    and places in section 5). Tier-1 inputs stay frozen: the test suite
    gives a tree with the ported reader a converted copy of each input
-   (values from the run's `PARAM`) and the legacy program the original;
+   (values from the case's `PARAM`) and the legacy program the original;
    which one a tree gets is decided from the tree, not from the input.

@@ -5,6 +5,9 @@
 #        [PROGRAMS=...]
 #   make print-<VARIABLE>     print the value of a variable, e.g. REFCALC_SOURCES
 #
+# ref-calc takes its array sizes from its input (FIN): one build serves every
+# input, whatever its LMAX.
+#
 # BLAS are the BLAS/LAPACK link flags (default: system BLAS and LAPACK;
 # e.g. BLAS=-lopenblas); LDLIBS, all libraries ref-calc links (default:
 # BLAS). rfactor uses neither BLAS nor LAPACK and links no libraries.
