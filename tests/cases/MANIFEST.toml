@@ -18,6 +18,7 @@ refcalc = [
     "ag100_input_forms/E045_L06_npun30",
     "ag100_input_forms/E045_L06_asbulk_small",
     "ag100_input_forms/E045_L06_tslab1_asbulk_small",
+    "ag100_input_forms/E045-047_L06_ef_on_grid",
     "ag100_mix/E045_L06",
     "ag100_mix/E141_L08",
     "ag100_mix/E210_L09",

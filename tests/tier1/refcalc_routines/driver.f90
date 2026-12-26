@@ -63,6 +63,8 @@
 !!            matrices RTOP_BELOW, RREST_ABOVE, RA, TA, TAM and XI(n);
 !!            it chains propagators, multiple scattering and ADREF2T.
 !!   MULTAMP: name, n mknt, the matrix, the amplitudes.
+!!   PROPL:   name, n mknt istack tens, efscam, efscap (n x n), aplus(mknt),
+!!            aminus(mknt), adown(mknt).
 !!   FINAL1:  name, lmax nt, emach, aplus(nt), aminus(nt), cylm, xodst, xevst.
 !!   FINALOV: name, lmax nt mknt lmn mlmn, the number of calls, their
 !!            NLAYER, e, vpi, tstore(2, lmn, nt), aplus, aminus,
@@ -70,6 +72,18 @@
 !!   DECIDE:  name, nt0, ksq, ak2, ak3, rbr1(2), rbr2(2), ak2m, ak3m; one
 !!            call per NEXIT = 0..nt0; the results after every call.
 !!   RINT:    name, n mpu, e, vv, theta, fi, pq(2, n), wv(n), npuc(mpu).
+!!   LOADX:   name, lev lod nbrav ibrav, then the stored X-matrices
+!!            xevsto(lev, lev, nbrav) and xodsto(lod, lod, nbrav).
+!!   LOADL:   name, mnltype mknt nstack istack, ltype(nstack), then
+!!            repsto, trapsto, remsto, tramsto(mnltype, mknt, mknt).
+!!   BEAMIN:  name, nt, psq1, psq2, pq(2, nt).
+!!   VINNER:  name, ne, em, c(8), work function, eev(ne).
+!!   BEAMLIM: name, n, then per call: tslab nstack, tst, asa1, asb1.
+!!   PARMOM:  name, nt0 knt, e, vv, theta, fi, rar1(2), rar2(2),
+!!            spqf(2, knt), npu(nt0).
+!!   CPSETUP: name, nltype nnsub nsite lmax1 iltype, nsub(nltype), then per
+!!            layer type stype(nsub), tmat(nsite, lmax1).
+!!   DCUT:    name, n, then per call: energy, vpi.
 !!   OUTXIST: name, nt nt0 nspq l1, e, pqf(2, nt), spqf(2, nspq), npu(nt0),
 !!            xi(nt), caf(l1).
 !! generate/refcalc_routines_legacy_driver.f is the same driver for the
@@ -79,21 +93,26 @@ program refcalc_routines_driver
   use angular_coefficients, only: composite_layer_coefficients, lm_permutations, &
                                   matrix_coefficients
   use atomic_scattering, only: legendre_product_integrals, atomic_tmatrix, &
-                               accumulate_atomic_tmatrix
-  use beam_selection, only: select_beams, prepare_exit_beam
+                               accumulate_atomic_tmatrix, &
+                               inner_potential_ev
+  use beam_selection, only: select_beams, prepare_exit_beam, exit_beam_index, &
+                            correct_beam_limit, parallel_momenta
   use bravais_layer, only: sublattice_equivalences, lattice_sums, &
                            spherical_harmonics, bravais_layer_matrices, &
-                           beams_ylm
+                           beams_ylm, copy_x_matrices, &
+                           lattice_sum_cutoff
   use composite_layer, only: sort_subplanes, interplanar_propagators, &
                              subplane_scattering, copy_subplane_positions, &
-                             composite_layer_matrices
+                             composite_layer_matrices, &
+                             set_up_composite_layer
   use kinds, only: sp, dp
-  use layer_stacking, only: layer_doubling, combine_bulk_layers, &
-                            stack_layer
-  use leed_types, only: lattice, energy_point, control
+  use layer_stacking, only: load_layer_matrices, layer_doubling, &
+                            combine_bulk_layers, stack_layer
+  use leed_types, only: lattice, energy_point, control, inner_potential
   use surface_amplitudes, only: top_layer_propagators, &
                                 top_layer_multiple_scattering, &
                                 top_layer_amplitudes, multiply_amplitudes, &
+                                propagate_to_layer, &
                                 bravais_layer_amplitudes, sublayer_amplitudes, &
                                 beam_intensities, output_beam_amplitudes
   implicit none
@@ -133,18 +152,36 @@ program refcalc_routines_driver
     call bravais_layer_case()
   case ('GHMAT', 'TAUMAT', 'RTINV')
     call composite_layer_case(trim(name))
+  case ('LOADX')
+    call copy_x_matrices_case()
+  case ('LOADL')
+    call load_layer_case()
   case ('SUBRAS', 'DBLGAS', 'DBGT')
     call layer_stacking_case(trim(name))
   case ('TOPPROP', 'TOPLAY')
     call top_layer_case(trim(name))
   case ('MULTAMP')
     call multiply_amplitudes_case()
+  case ('PROPL')
+    call propagate_to_layer_case()
   case ('FINAL1')
     call tensor_amplitudes_case()
   case ('FINALOV')
     call sublayer_amplitudes_case()
   case ('DECIDE')
     call exit_beam_case()
+  case ('VINNER')
+    call inner_potential_case()
+  case ('BEAMLIM')
+    call beam_limit_case()
+  case ('PARMOM')
+    call parallel_momenta_case()
+  case ('BEAMIN')
+    call exit_beam_index_case()
+  case ('CPSETUP')
+    call composite_setup_case()
+  case ('DCUT')
+    call lattice_sum_cutoff_case()
   case ('RINT')
     call intensity_case()
   case ('OUTXIST')
@@ -931,6 +968,26 @@ contains
     call write_complex('MATRIX', m)
   end subroutine multiply_amplitudes_case
 
+  !> The waves onto and from a layer of the stack.
+  subroutine propagate_to_layer_case()
+    integer :: n, mknt, istack, tens
+    complex(sp), allocatable :: efscam(:), efscap(:), aplus(:), aminus(:), adown(:)
+
+    read(5, *) n, mknt, istack, tens
+    allocate(efscam(mknt * mknt), efscap(mknt * mknt), aplus(mknt), &
+             aminus(mknt), adown(mknt))
+    call load_matrix(efscam, n)
+    call load_matrix(efscap, n)
+    call read_complexes(aplus)
+    call read_complexes(aminus)
+    call read_complexes(adown)
+    call propagate_to_layer(istack, tens, n, mknt, efscam, efscap, aplus, &
+                            aminus, adown)
+    call write_complex('APLUS', aplus)
+    call write_complex('AMINUS', aminus)
+    call write_complex('ADOWN', adown)
+  end subroutine propagate_to_layer_case
+
   !> FINAL1 (with ZGE and ZTU).
   subroutine tensor_amplitudes_case()
     integer :: lmax, nt, lmmax, lev, lod
@@ -1062,6 +1119,173 @@ contains
     call write_real('ATP', atp)
     call write_complex('XIST', xist)
   end subroutine intensity_case
+
+  !> The matrices of the layer type of the stacked layer istack, as the
+  !! stacking of ref-calc.f takes them from its storage.
+  subroutine load_layer_case()
+    integer :: n_types, mknt, nstack, istack, k
+    integer, allocatable :: ltype(:)
+    complex(sp), allocatable :: stores(:, :, :, :), buffer(:), out(:, :, :)
+
+    read(5, *) n_types, mknt, nstack, istack
+    allocate(ltype(nstack), stores(n_types, mknt, mknt, 4), &
+             buffer(n_types * mknt**2), out(mknt, mknt, 4))
+    read(5, *) ltype
+    do k = 1, 4
+      call read_complexes(buffer)
+      stores(:, :, :, k) = reshape(buffer, [n_types, mknt, mknt])
+    end do
+    out = untouched
+    call load_layer_matrices(ltype(istack), n_types, mknt, stores(:, :, :, 1), &
+                             stores(:, :, :, 2), stores(:, :, :, 3), &
+                             stores(:, :, :, 4), out(:, :, 1), out(:, :, 2), &
+                             out(:, :, 3), out(:, :, 4))
+    call write_complex('RAMP', reshape(out(:, :, 1), [mknt**2]))
+    call write_complex('TAPP', reshape(out(:, :, 2), [mknt**2]))
+    call write_complex('RAPM', reshape(out(:, :, 3), [mknt**2]))
+    call write_complex('TAMM', reshape(out(:, :, 4), [mknt**2]))
+  end subroutine load_layer_case
+
+  !> The copy of the stored X-matrices of one Bravais layer.
+  subroutine copy_x_matrices_case()
+    integer :: lev, lod, nbrav, ibrav
+    complex(sp), allocatable :: xevsto(:, :, :), xodsto(:, :, :), buffer(:)
+    complex(sp), allocatable :: xevst(:, :), xodst(:, :)
+
+    read(5, *) lev, lod, nbrav, ibrav
+    allocate(xevsto(lev, lev, nbrav), xodsto(lod, lod, nbrav), &
+             xevst(lev, lev), xodst(lod, lod), buffer(lev * lev * nbrav))
+    call read_complexes(buffer)
+    xevsto = reshape(buffer, [lev, lev, nbrav])
+    deallocate(buffer)
+    allocate(buffer(lod * lod * nbrav))
+    call read_complexes(buffer)
+    xodsto = reshape(buffer, [lod, lod, nbrav])
+    call copy_x_matrices(lev, lod, xevsto(:, :, ibrav), xodsto(:, :, ibrav), &
+                         xevst, xodst)
+    call write_complex('XEVST', reshape(xevst, [lev**2]))
+    call write_complex('XODST', reshape(xodst, [lod**2]))
+  end subroutine copy_x_matrices_case
+
+  !> The inner potential in eV at several energies.
+  subroutine inner_potential_case()
+    type(inner_potential) :: pot
+    integer :: ne, i
+    real(sp), allocatable :: vv(:)
+
+    read(5, *) ne
+    pot%em = read_real()
+    do i = 1, 8
+      pot%c(i) = read_real()
+    end do
+    pot%work_function = read_real()
+    allocate(vv(ne))
+    do i = 1, ne
+      vv(i) = inner_potential_ev(pot, read_real())
+    end do
+    call write_real('VV', vv)
+  end subroutine inner_potential_case
+
+  !> The corrected beam criterion for several stackings.
+  subroutine beam_limit_case()
+    integer :: n, i, tslab, nstack
+    real(sp) :: asa1, asb1
+    real(sp), allocatable :: tst(:)
+
+    read(5, *) n
+    allocate(tst(n))
+    do i = 1, n
+      read(5, *) tslab, nstack
+      tst(i) = read_real()
+      asa1 = read_real()
+      asb1 = read_real()
+      call correct_beam_limit(tslab, nstack, asa1, asb1, tst(i))
+    end do
+    call write_real('TST', tst)
+  end subroutine beam_limit_case
+
+  !> The parallel momenta of the incident and the output beams.
+  subroutine parallel_momenta_case()
+    integer :: nt0, knt
+    real(sp) :: e, vv, theta, fi, ksq, ak2, ak3, rar1(2), rar2(2)
+    integer, allocatable :: npu(:)
+    real(sp), allocatable :: spqf(:, :), psq(:, :), ak2m(:), ak3m(:)
+
+    read(5, *) nt0, knt
+    e = read_real()
+    vv = read_real()
+    theta = read_real()
+    fi = read_real()
+    call read_reals(rar1)
+    call read_reals(rar2)
+    allocate(npu(nt0), spqf(2, knt), psq(2, nt0), ak2m(nt0), ak3m(nt0))
+    call read_array(spqf)
+    read(5, *) npu
+    call parallel_momenta(e, vv, theta, fi, rar1, rar2, nt0, npu, spqf, ksq, &
+                          ak2, ak3, psq, ak2m, ak3m)
+    call write_real('KAK', [ksq, ak2, ak3])
+    call write_real('PSQ', reshape(psq, [2 * nt0]))
+    call write_real('AK2M', ak2m)
+    call write_real('AK3M', ak3m)
+  end subroutine parallel_momenta_case
+
+  !> The sizes and the site types of one composite layer of several layer
+  !! types, with the unused rows of tsf and lps marked.
+  subroutine composite_setup_case()
+    integer :: nltype, nnsub, nsite, lmax1, iltype, i, nlay2, lmg, lmn, lm2n
+    integer :: ntau, lmt
+    integer, allocatable :: nsub(:), stype(:, :), lps(:)
+    complex(sp), allocatable :: buffer(:), tmat(:, :), tsf(:, :)
+
+    read(5, *) nltype, nnsub, nsite, lmax1, iltype
+    allocate(nsub(nltype), stype(nltype, nnsub), lps(nnsub), &
+             buffer(nsite * lmax1), tsf(nsite, lmax1))
+    read(5, *) nsub
+    do i = 1, nltype
+      read(5, *) stype(i, 1:nsub(i))
+    end do
+    call read_complexes(buffer)
+    tmat = reshape(buffer, [nsite, lmax1])
+    tsf = (-7.0_sp, -7.0_sp)
+    lps = -7
+    call set_up_composite_layer(stype(iltype, 1:nsub(iltype)), tmat, lmax1**2, &
+                                nlay2, lmg, lmn, lm2n, ntau, lmt, tsf, &
+                                lps(1:nsub(iltype)))
+    call write_int('SIZES', [nlay2, lmg, lmn, lm2n, ntau, lmt])
+    call write_int('LPS', lps(1:nsub(iltype)))
+    call write_complex('TSF', reshape(tsf, [nsite * lmax1]))
+  end subroutine composite_setup_case
+
+  !> The limiting radius of the lattice sums.
+  subroutine lattice_sum_cutoff_case()
+    integer :: n, i
+    real(sp) :: energy, vpi
+    real(sp), allocatable :: dcut(:)
+
+    read(5, *) n
+    allocate(dcut(n))
+    do i = 1, n
+      energy = read_real()
+      vpi = read_real()
+      dcut(i) = lattice_sum_cutoff(energy, vpi)
+    end do
+    call write_real('DCUT', dcut)
+  end subroutine lattice_sum_cutoff_case
+
+  !> The index of the exit beam in the beam set.
+  subroutine exit_beam_index_case()
+    integer :: nt, beamin
+    real(sp) :: psq1, psq2
+    real(sp), allocatable :: pq(:, :)
+
+    read(5, *) nt
+    psq1 = read_real()
+    psq2 = read_real()
+    allocate(pq(2, nt))
+    call read_array(pq)
+    beamin = exit_beam_index(nt, pq, psq1, psq2)
+    call write_int('BEAMIN', [beamin])
+  end subroutine exit_beam_index_case
 
   !> The output-beam amplitudes XIST of OUTXIST.
   subroutine output_amplitudes_case()

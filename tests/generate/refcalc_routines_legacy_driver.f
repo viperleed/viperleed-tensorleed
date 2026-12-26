@@ -6,9 +6,11 @@ C  BEAMS_YLM, FMAT, RSMF_SIMPLE), the composite layer (SRTLAY and
 C  GHMAT; TAUMAT; RTINV_SIMPLE), and the stacking of layers
 C  (SUBRAS_BLAS with TLRTA_BLAS; DBLGAS_MOD; DBGT_MOD), the top layer
 C  (GET_TOPLAY_PROPAGATORS, GET_TOPLAY_MULTSCATT, ADREF2T,
-C  MULTAMP_OPT), the tensor amplitudes (FINAL1 with ZGE and ZTU;
-C  FINALOV), DECIDE, the intensities of RINT_SIMPLE and the beam search
-C  of OUTXIST, on the inputs read from stdin and prints their results.
+C  MULTAMP_OPT), the waves of the tensor loop, the tensor amplitudes (FINAL1 with ZGE and ZTU;
+C  FINALOV), DECIDE, the intensities of RINT_SIMPLE, the beam search
+C  of OUTXIST, and the copies of the X-matrices and layer matrices and the search for
+C  the current beam, the inner potential, the correction of TST and the
+C  parallel momenta of ref-calc.f, on the inputs read from stdin and prints their results.
 C  Same protocol as tier1/refcalc_routines/driver.f90 (see there).
       MODULE LEGHLP
       IMPLICIT NONE
@@ -97,6 +99,10 @@ C  FMAT with the cutoff distance of ref-calc.f
       ELSE IF (NAME.EQ.'GHMAT' .OR. NAME.EQ.'TAUMAT' .OR.
      +         NAME.EQ.'RTINV') THEN
         CALL CPDRV(NAME)
+      ELSE IF (NAME.EQ.'LOADX') THEN
+        CALL LXDRV
+      ELSE IF (NAME.EQ.'LOADL') THEN
+        CALL LLDRV
       ELSE IF (NAME.EQ.'SUBRAS' .OR. NAME.EQ.'DBLGAS' .OR.
      +         NAME.EQ.'DBGT') THEN
         CALL STDRV(NAME)
@@ -104,12 +110,26 @@ C  FMAT with the cutoff distance of ref-calc.f
         CALL TPDRV(NAME)
       ELSE IF (NAME.EQ.'MULTAMP') THEN
         CALL MADRV
+      ELSE IF (NAME.EQ.'PROPL') THEN
+        CALL PRDRV
       ELSE IF (NAME.EQ.'FINAL1') THEN
         CALL F1DRV
       ELSE IF (NAME.EQ.'FINALOV') THEN
         CALL FODRV
       ELSE IF (NAME.EQ.'DECIDE') THEN
         CALL DCDRV
+      ELSE IF (NAME.EQ.'VINNER') THEN
+        CALL VIDRV
+      ELSE IF (NAME.EQ.'BEAMLIM') THEN
+        CALL BLDRV
+      ELSE IF (NAME.EQ.'PARMOM') THEN
+        CALL PMDRV
+      ELSE IF (NAME.EQ.'BEAMIN') THEN
+        CALL BIDRV
+      ELSE IF (NAME.EQ.'CPSETUP') THEN
+        CALL CSDRV
+      ELSE IF (NAME.EQ.'DCUT') THEN
+        CALL DTDRV
       ELSE IF (NAME.EQ.'RINT') THEN
         CALL RIDRV
       ELSE IF (NAME.EQ.'OUTXIST') THEN
@@ -1089,6 +1109,45 @@ C  MULTAMP_OPT on N beams in buffers for MKNT
       CALL WRC('MATRIX', M, MKNT*MKNT)
       END
 
+      SUBROUTINE PRDRV
+C  The waves onto and from a layer of the stack as ref-calc.f computes
+C  them in its tensor loop
+      IMPLICIT NONE
+      INTEGER NT, MKNT, ISTACK, IBEAM, ITENS
+      INTEGER, ALLOCATABLE :: TENS(:)
+      COMPLEX, ALLOCATABLE :: EFSCAM(:,:,:), EFSCAP(:,:,:)
+      COMPLEX, ALLOCATABLE :: APLUS(:), AMINUS(:), ADOWN(:)
+
+      READ(5,*) NT, MKNT, ISTACK, ITENS
+      ALLOCATE(TENS(ISTACK), EFSCAM(MKNT,MKNT,ISTACK),
+     +         EFSCAP(MKNT,MKNT,ISTACK), APLUS(MKNT), AMINUS(MKNT),
+     +         ADOWN(MKNT))
+      TENS = 0
+      TENS(ISTACK) = ITENS
+      CALL LOADM(EFSCAM(1,1,ISTACK), NT, MKNT)
+      CALL LOADM(EFSCAP(1,1,ISTACK), NT, MKNT)
+      CALL RDC(APLUS, MKNT)
+      CALL RDC(AMINUS, MKNT)
+      CALL RDC(ADOWN, MKNT)
+
+      IF ((ISTACK.ge.2).and.(TENS(ISTACK).eq.1)) THEN
+
+        DO IBEAM = 1,MKNT
+
+          APLUS(IBEAM) = ADOWN(IBEAM)
+
+        ENDDO
+
+        CALL MULTAMP_OPT(APLUS,AMINUS,EFSCAM(1,1,ISTACK),NT)
+        CALL MULTAMP_OPT(APLUS,ADOWN,EFSCAP(1,1,ISTACK),NT)
+
+      END IF
+
+      CALL WRC('APLUS', APLUS, MKNT)
+      CALL WRC('AMINUS', AMINUS, MKNT)
+      CALL WRC('ADOWN', ADOWN, MKNT)
+      END
+
       SUBROUTINE F1DRV
 C  FINAL1 (with ZGE and ZTU) with the permutation LX of LXGENT
       IMPLICIT NONE
@@ -1244,6 +1303,219 @@ C  scratch files
       CALL WRC('XIST', XIST, MPU)
       END
 
+      SUBROUTINE LXDRV
+C  The copies of the stored X-matrices as ref-calc.f makes them
+      IMPLICIT NONE
+      INTEGER MLEV, MLOD, NBRAV, IBRAV, ILEV, JLEV, ILOD, JLOD
+      COMPLEX, ALLOCATABLE :: XEVSTO(:,:,:), XODSTO(:,:,:)
+      COMPLEX, ALLOCATABLE :: XEVST(:,:), XODST(:,:)
+
+      READ(5,*) MLEV, MLOD, NBRAV, IBRAV
+      ALLOCATE(XEVSTO(MLEV,MLEV,NBRAV), XODSTO(MLOD,MLOD,NBRAV),
+     +         XEVST(MLEV,MLEV), XODST(MLOD,MLOD))
+      CALL RDC(XEVSTO, MLEV*MLEV*NBRAV)
+      CALL RDC(XODSTO, MLOD*MLOD*NBRAV)
+
+      DO ILEV = 1,MLEV
+        DO JLEV = 1,MLEV
+          XEVST(ILEV,JLEV) = XEVSTO(ILEV,JLEV,IBRAV)
+        ENDDO
+      ENDDO
+      DO ILOD = 1,MLOD
+        DO JLOD = 1,MLOD
+          XODST(ILOD,JLOD) = XODSTO(ILOD,JLOD,IBRAV)
+        ENDDO
+      ENDDO
+
+      CALL WRC('XEVST', XEVST, MLEV*MLEV)
+      CALL WRC('XODST', XODST, MLOD*MLOD)
+      END
+
+      SUBROUTINE LLDRV
+C  The copies of the layer matrices of the stacking as ref-calc.f makes
+C  them
+      IMPLICIT NONE
+      INTEGER MNLTYPE, MKNT, NSTACK, ISTACK, IBEAM, JBEAM
+      INTEGER, ALLOCATABLE :: LTYPE(:)
+      COMPLEX, ALLOCATABLE :: REPSTO(:,:,:), TRAPSTO(:,:,:)
+      COMPLEX, ALLOCATABLE :: REMSTO(:,:,:), TRAMSTO(:,:,:)
+      COMPLEX, ALLOCATABLE :: RAMP(:,:), TAPP(:,:), RAPM(:,:), TAMM(:,:)
+
+      READ(5,*) MNLTYPE, MKNT, NSTACK, ISTACK
+      ALLOCATE(LTYPE(NSTACK), REPSTO(MNLTYPE,MKNT,MKNT),
+     +         TRAPSTO(MNLTYPE,MKNT,MKNT), REMSTO(MNLTYPE,MKNT,MKNT),
+     +         TRAMSTO(MNLTYPE,MKNT,MKNT), RAMP(MKNT,MKNT),
+     +         TAPP(MKNT,MKNT), RAPM(MKNT,MKNT), TAMM(MKNT,MKNT))
+      READ(5,*) LTYPE
+      CALL RDC(REPSTO, MNLTYPE*MKNT*MKNT)
+      CALL RDC(TRAPSTO, MNLTYPE*MKNT*MKNT)
+      CALL RDC(REMSTO, MNLTYPE*MKNT*MKNT)
+      CALL RDC(TRAMSTO, MNLTYPE*MKNT*MKNT)
+
+      DO JBEAM = 1,MKNT
+        DO IBEAM = 1,MKNT
+
+          RAMP(IBEAM,JBEAM) = REPSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+          TAPP(IBEAM,JBEAM) = TRAPSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+          RAPM(IBEAM,JBEAM) = REMSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+          TAMM(IBEAM,JBEAM) = TRAMSTO(LTYPE(ISTACK),IBEAM,JBEAM)
+
+        ENDDO
+      ENDDO
+
+      CALL WRC('RAMP', RAMP, MKNT*MKNT)
+      CALL WRC('TAPP', TAPP, MKNT*MKNT)
+      CALL WRC('RAPM', RAPM, MKNT*MKNT)
+      CALL WRC('TAMM', TAMM, MKNT*MKNT)
+      END
+
+      SUBROUTINE VIDRV
+C  The inner potential in eV at several energies as ref-calc.f computes
+C  it (EM not negative)
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER NE, I
+      REAL EM,C1,C2,C3,C4,C5,C6,C7,C8,WORKFN,ERED,EEV,VV
+      REAL, ALLOCATABLE :: VVOUT(:)
+
+      READ(5,*) NE
+      EM = RDR1()
+      C1 = RDR1()
+      C2 = RDR1()
+      C3 = RDR1()
+      C4 = RDR1()
+      C5 = RDR1()
+      C6 = RDR1()
+      C7 = RDR1()
+      C8 = RDR1()
+      WORKFN = RDR1()
+      ALLOCATE(VVOUT(NE))
+      DO I = 1, NE
+      EEV = RDR1()
+
+      IF (EM) 140,120,110
+
+110   ERED = (EEV+WORKFN)/EM
+      IF (ERED-1) 130,120,120
+
+120   VV = WORKFN-MAX(C1+C2/sqrt(EEV+WORKFN+C3),C4)
+      GOTO 150
+
+130    VV = WORKFN-(C5+C6*ERED**2+C7*ERED**4+C8*ERED**6)
+      GOTO 150
+
+140   STOP 'negative EM'
+
+150   CONTINUE
+      VVOUT(I) = VV
+      ENDDO
+
+      CALL WRR('VV', VVOUT, NE)
+      END
+
+      SUBROUTINE BLDRV
+C  The correction of the beam criterion TST as ref-calc.f makes it, for
+C  several stackings
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER N, I, TSLAB, NSTACK
+      REAL TST, ASA(3), ASB(3)
+      REAL, ALLOCATABLE :: OUT(:)
+
+      READ(5,*) N
+      ALLOCATE(OUT(N))
+      DO I = 1, N
+      READ(5,*) TSLAB, NSTACK
+      TST = RDR1()
+      ASA(1) = RDR1()
+      ASB(1) = RDR1()
+
+      IF ((TSLAB.eq.1).and.(NSTACK.eq.1)) THEN
+        TST = 0.
+      ELSE
+        TST=ALOG(TST)/(AMIN1(ASB(1),ASA(1)))
+        TST=TST*TST
+      END IF
+
+      OUT(I) = TST
+      ENDDO
+
+      CALL WRR('TST', OUT, N)
+      END
+
+      SUBROUTINE PMDRV
+C  The momenta of the incident and the output beams parallel to the
+C  surface as ref-calc.f computes them
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER NT0, KNT, IBEAM, I
+      REAL E, VV, THETA, FI, KSQ, AK, AK2, AK3, RAR1(2), RAR2(2)
+      INTEGER, ALLOCATABLE :: NPU(:)
+      REAL, ALLOCATABLE :: SPQF(:,:), PSQ(:,:), AK2M(:), AK3M(:)
+
+      READ(5,*) NT0, KNT
+      E = RDR1()
+      VV = RDR1()
+      THETA = RDR1()
+      FI = RDR1()
+      CALL RDR(RAR1, 2)
+      CALL RDR(RAR2, 2)
+      ALLOCATE(NPU(NT0), SPQF(2,KNT), PSQ(2,NT0), AK2M(NT0), AK3M(NT0))
+      CALL RDR(SPQF, 2*KNT)
+      READ(5,*) NPU
+
+      KSQ = 2.0*(E-VV)
+      AK  = SQRT(KSQ) * SIN(THETA)
+      AK2 = AK * COS(FI)
+      AK3 = AK * SIN(FI)
+
+      DO IBEAM = 1,NT0
+
+        DO I = 1,2
+          PSQ(I,IBEAM) = SPQF(1,NPU(IBEAM)) * RAR1(I) +
+     +                   SPQF(2,NPU(IBEAM)) * RAR2(I)
+        ENDDO
+
+        AK2M(IBEAM) = - (AK2 + PSQ(1,IBEAM))
+        AK3M(IBEAM) = - (AK3 + PSQ(2,IBEAM))
+
+      ENDDO
+
+      CALL WRR('KAK', (/KSQ, AK2, AK3/), 3)
+      CALL WRR('PSQ', PSQ, 2*NT0)
+      CALL WRR('AK2M', AK2M, NT0)
+      CALL WRR('AK3M', AK3M, NT0)
+      END
+
+      SUBROUTINE BIDRV
+C  The search for the current beam in the beam set as ref-calc.f makes it
+      IMPLICIT NONE
+      REAL RDR1
+      INTEGER NT, I, BEAMIN
+      REAL PSQ1, PSQ2
+      REAL, ALLOCATABLE :: PQ(:,:)
+
+      READ(5,*) NT
+      PSQ1 = RDR1()
+      PSQ2 = RDR1()
+      ALLOCATE(PQ(2,NT))
+      CALL RDR(PQ, 2*NT)
+
+      BEAMIN = 0
+      DO I = 1, NT
+        IF ((ABS(PSQ1 + PQ(1,I)) .LT. 1.E-05) .AND.
+     &      (ABS(PSQ2 + PQ(2,I)) .LT. 1.E-05)) THEN
+          BEAMIN = I
+          EXIT
+        ENDIF
+      ENDDO
+      IF (BEAMIN.EQ.0) THEN
+        STOP 'BEAM NOT IN OUTPUT BEAMSET'
+      ENDIF
+
+      CALL WRI('BEAMIN', (/BEAMIN/), 1)
+      END
+
       SUBROUTINE OXDRV
 C  The output-beam amplitudes XIST of OUTXIST; its record goes to a
 C  scratch file
@@ -1274,3 +1546,81 @@ C  scratch file
       CALL OUTXIST(10,1,E,PQF,SPQF,NPU,NT0,NT,XI,XIST,L1,CAF)
       CALL WRC('XIST', XIST, NT0)
       END
+
+      SUBROUTINE CSDRV
+C  The array sizes and the sublattice characterisation of the composite
+C  layer ILTYPE, the statements of ref-calc.f without COPYPOS
+      IMPLICIT NONE
+      INTEGER NLTYPE, NNSUB, NSITE, LMAX1, LMMAX, ILTYPE
+      INTEGER NLAY, NLAY2, LMG, LMN, LM2N, NTAU, LMT, ISITE, ISUB, IL
+      INTEGER NSUB(8), STYPE(8,8), TAUNO(8), LPS(8), I
+      COMPLEX TMAT(8,8), TSF(8,8), BUF(64)
+
+      READ(5,*) NLTYPE, NNSUB, NSITE, LMAX1, ILTYPE
+      READ(5,*) (NSUB(I), I=1,NLTYPE)
+      DO I = 1,NLTYPE
+        READ(5,*) (STYPE(I,ISUB), ISUB=1,NSUB(I))
+      END DO
+      CALL RDC(BUF, NSITE*LMAX1)
+      DO IL = 1,LMAX1
+        DO ISITE = 1,NSITE
+          TMAT(ISITE,IL) = BUF(ISITE+(IL-1)*NSITE)
+        END DO
+      END DO
+      TSF = (-7., -7.)
+      LPS = -7
+      LMMAX = LMAX1**2
+
+          NLAY = NSUB(ILTYPE)
+          NLAY2= NLAY * (NLAY-1)/2
+          LMG  = NLAY2*LMMAX*2
+          LMN  = NLAY * LMMAX
+          LM2N = 2 * LMN
+
+          NTAU = 0
+
+          DO ISITE = 1,NSITE,1
+            TAUNO(ISITE) = 0
+          ENDDO
+
+          DO ISUB=1,NSUB(ILTYPE),1
+
+            IF (TAUNO(STYPE(ILTYPE,ISUB)).eq.0) THEN
+
+              NTAU = NTAU+1
+              TAUNO(STYPE(ILTYPE,ISUB)) = NTAU
+
+              DO IL=1,LMAX1
+                TSF(NTAU,IL) = TMAT(STYPE(ILTYPE,ISUB),IL)
+              ENDDO
+
+            END IF
+
+            LPS(ISUB) = TAUNO(STYPE(ILTYPE,ISUB))
+
+          ENDDO
+
+          LMT = NTAU*LMMAX
+
+      CALL WRI('SIZES', (/NLAY2,LMG,LMN,LM2N,NTAU,LMT/), 6)
+      CALL WRI('LPS', LPS, NLAY)
+      CALL WRC('TSF', TSF(1:NSITE,1:LMAX1), NSITE*LMAX1)
+      END SUBROUTINE
+
+      SUBROUTINE DTDRV
+C  The limiting radius of the lattice sums, the statement of ref-calc.f
+      IMPLICIT NONE
+      INTEGER N, I
+      REAL E, VPI, DCUTS, OUT(16), RDR1
+
+      READ(5,*) N
+      DO I = 1,N
+        E = RDR1()
+        VPI = RDR1()
+
+      DCUTS =  - 5.0 * SQRT(2.0*E)/(AMIN1(VPI, - 0.05))
+
+        OUT(I) = DCUTS
+      END DO
+      CALL WRR('DCUT', OUT, N)
+      END SUBROUTINE

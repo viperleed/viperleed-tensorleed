@@ -1,6 +1,6 @@
-C  Tensor LEED subroutines for reference & delta amplitude calculation
+C  Tensor LEED subroutines for delta amplitude calculation
 C  v1.72, LH,MR,AMI 13.10.2021
-C  for use with ref-calc.f v1.72, delta.f v1.7+
+C  for use with delta.f v1.7+
 C
 C  as described in
 C
@@ -22,7 +22,7 @@ C  of the package is passed on.
 C
 C**********************************************************************************
 C
-C  Please read the comment in ref-calc.f, v1.72 .
+C  Please read the comment in delta.f .
 C
 C  Most subroutines are derived from those described in
 C
@@ -160,62 +160,6 @@ C  DIMENSION 42 REQUIRES N1+N2+N3-1 = 4*LMAX+2 .LE. 42
       A =  - ( - 1.0)**(IS - IM2) * F(IA4) * F(IS + 1) * F(IM3) * SUM/(
      1F(IA1) * F(IA2) * F(IA3) * F(2 * IS + 2))
   460 PPP(I1,I2,I3) = A
-      RETURN
-      END
-
-C-----------------------------------------------------------------------
-C  SUBROUTINE DEBWAL COMPUTES DEBYE-WALLER FACTORS FOR
-C  DIFFRACTION FROM BEAM G(PRIME) INTO BEAM G (AND ITS SYMMETRICAL
-C  COUNTERPARTS) FOR, IN GENERAL, ANISOTROPIC ATOMIC VIBRATION,
-C  INCLUDING ZERO-TEMPERATURE VIBRATION.
-C   NG= NO. OF BEAMS CORRESPONDING TO G.
-C   G= SET OF SYMMETRICAL BEAMS G.
-C   GP= INCIDENT BEAM G(PRIME).
-C   E= ENERGY.
-C   VPI= OPTICAL POTENTIAL
-C   AK2,AK3= PARALLEL COMPONENTS OF PRIMARY INCIDENT K-VECTOR.
-C   T= ACTUAL TEMPERATURE.
-C   T0= REFERENCE TEMPERATURE FOR VIBRATION AMPLITUDES.
-C   DRX= RMS VIBRATION AMPLITUDE PERPENDICULAR TO SURFACE.
-C   DRY= RMS VIBRATION AMPLITUDE PARALLEL TO SURFACE.
-C   D04= FOURTH POWER OF RMS ZERO-TEMPERATURE VIBRATION AMPLITUDE
-C    (ISOTROPIC).
-C   EDW= OUTPUT DEBYE-WALLER FACTOR (EDW(1,I) FOR REFLECTION, EDW(2,I)
-C    FOR TRANSMISSION).
-      SUBROUTINE  DEBWAL (NG, G, GP, E, VPI, AK2, AK3, T, T0, DRX, DRY,
-     1D04, EDW)
-      COMPLEX SQRT
-      COMPLEX EDW
-      DIMENSION  GP(2), G(2,12), EDW(2,NG)
-
-      write(6,*) "Welcome to subroutine Debwal. If you really wish to"
-      write(6,*) "compute anisotropic vibrations, you should consider"
-      write(6,*) "using Tensor LEED. VB, 12.06.98."
-
-      A1 = GP(1) + AK2
-      A2 = GP(2) + AK3
-      CC = REAL(SQRT(CMPLX(2.0 * E - A1 * A1 - A2 * A2, - 2.0 * VPI)))
-      A1 = G(1,1) + AK2
-      A2 = G(2,1) + AK3
-      DD = REAL(SQRT(CMPLX(2.0 * E - A1 * A1 - A2 * A2, - 2.0 * VPI)))
-C  C IS PERPENDICULAR COMPONENT OF SCATTERING VECTOR FOR REFLECTION,
-C  D IS SAME FOR TRANSMISSION
-      C = CC + DD
-      D = CC - DD
-      DO 330 I = 1, NG
-      A1 = GP(1) - G(1,I)
-      A2 = GP(2) - G(2,I)
-C  D2 IS MEAN-SQUARE VIBRATION AMPLITUDE PARALLEL TO SURFACE AT ACTUAL
-C  TEMPERATURE
-      D2 = DRY * DRY * T/T0
-C  ZERO-TEMPERATURE VIBRATION IS NOW MIXED IN
-      D2 = SQRT(D2 * D2 + D04)
-      A1 = (A1 * A1 + A2 * A2) * D2
-C  D2 IS SAME AS ABOVE, BUT FOR PERPENDICULAR COMPONENTS
-      D2 = DRX * DRX * T/T0
-      D2 = SQRT(D2 * D2 + D04)
-      EDW(1,I) = CMPLX(EXP( - 0.166667 * (A1 + C * C * D2)),0.0)
-  330 EDW(2,I) = CMPLX(EXP( - 0.166667 * (A1 + D * D * D2)),0.0)
       RETURN
       END
 
@@ -382,44 +326,4 @@ C  PRODUCE TEMPERATURE-DEPENDENT T-MATRIX ELEMENTS
       RETURN
   850 WRITE(6,700)
       STOP
-      END
-
-C-----------------------------------------------------------------------
-C  SUBROUTINE ZSU TERMINATES THE SOLUTION OF A SYSTEM OF LINEAR
-C  EQUATIONS, INITIATED BY SUBROUTINE ZGE, BY BACK-SUBSTITUTING THE
-C  CONSTANT VECTOR.
-C   A= INPUT MATRIX, PREPARED BY SUBROUTINE ZGE.
-C   INT= INPUT PERMUTATION FROM SUBROUTINE ZGE.
-C   X= INPUT CONSTANT VECTOR AND OUTPUT RESULTING VECTOR.
-C   NR= FIRST DIMENSION OF A (.GE.NC).
-C   NC= ORDER OF A.
-C   EMACH= MACHINE ACCURACY.
-      SUBROUTINE  ZSU (A, INT, X, NR, NC, EMACH)
-      COMPLEX  A, X, DUM
-      DIMENSION  A(NR,NC), X(NC), INT(NC)
-      N = NC
-      DO 730 II = 2, N
-      I = II - 1
-      IF (INT(I)-I)  690, 700, 690
-  690 IN = INT(I)
-      DUM = X(IN)
-      X(IN) = X(I)
-      X(I) = DUM
-CDIR$ IVDEP
-  700 DO 720 J = II, N
-      IF (CABS(A(J,I))-EMACH)  720, 720, 710
-  710 X(J) = X(J) - A(J,I) * X(I)
-  720 CONTINUE
-  730 CONTINUE
-      DO 780 II = 1, N
-      I = N - II + 1
-      IJ = I + 1
-      IF (I-N)  740, 760, 740
-CDIR$ IVDEP
-  740 DO 750 J = IJ, N
-  750 X(I) = X(I) - A(I,J) * X(J)
-  760 IF (CABS(A(I,I))-EMACH*1.0E-5)  770, 780, 780
-  770 A(I,I) = EMACH * 1.0E - 5 * (1.0,1.0)
-  780 X(I) = X(I)/A(I,I)
-      RETURN
       END

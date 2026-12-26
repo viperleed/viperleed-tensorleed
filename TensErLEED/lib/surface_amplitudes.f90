@@ -12,6 +12,7 @@
 !! and the spherical-wave amplitudes
 !! incident on the atoms of a layer.
 module surface_amplitudes
+  use constants, only: kappa_offset
   use kinds, only: sp
   use layer_stacking, only: plane_wave_propagators
   use leed_types, only: energy_point
@@ -24,7 +25,7 @@ module surface_amplitudes
   complex(sp), parameter :: iu = (0.0_sp, 1.0_sp)
 
   public :: top_layer_propagators, top_layer_multiple_scattering
-  public :: top_layer_amplitudes, multiply_amplitudes
+  public :: top_layer_amplitudes, multiply_amplitudes, propagate_to_layer
   public :: bravais_layer_amplitudes, sublayer_amplitudes
   public :: beam_intensities, output_beam_amplitudes
 
@@ -216,6 +217,35 @@ contains
       end do
     end do
   end subroutine multiply_amplitudes
+
+  !> The plane waves incident on a layer of the stack from above and from
+  !! below, for the tensors of that layer. Only layers from the second one
+  !! on that have tensor output are processed; all arguments are left as
+  !! they are otherwise. As in the legacy program, adown is therefore not
+  !! advanced through a layer without tensor output.
+  subroutine propagate_to_layer(istack, tens, n, mknt, efscam, efscap, &
+                                aplus, aminus, adown)
+    !> Position of the layer in the stack, counted from the top.
+    integer, intent(in) :: istack
+    !> 1 if tensors of this layer are output.
+    integer, intent(in) :: tens
+    !> Number of beams, and size of the amplitude arrays.
+    integer, intent(in) :: n, mknt
+    !> Effective scattering matrices of the layer: reflection and
+    !! transmission of the wave field coming from above.
+    complex(sp), intent(in) :: efscam(n, n), efscap(n, n)
+    !> Waves incident from above and from below.
+    complex(sp), intent(inout) :: aplus(mknt), aminus(mknt)
+    !> On entry, the waves going down onto this layer; on exit, those going
+    !! down from it.
+    complex(sp), intent(inout) :: adown(mknt)
+
+    if (istack >= 2 .and. tens == 1) then
+      aplus = adown
+      call multiply_amplitudes(aplus, aminus, efscam, n)
+      call multiply_amplitudes(aplus, adown, efscap, n)
+    end if
+  end subroutine propagate_to_layer
 
   !> Reflected intensities of the beams, for unit incident current, and the
   !! intensities and amplitudes of the beams to be output (legacy
@@ -509,7 +539,7 @@ contains
 
     ak = -0.5_sp / sqrt(cmplx(2.0_sp * point%energy, &
                               -2.0_sp * point%imaginary_potential &
-                              + 0.000001_sp, kind=sp))
+                              + kappa_offset, kind=sp))
 
     in = (nlayer - 1) * lmmax
     k = 0

@@ -9,6 +9,7 @@
 !> Reflection and transmission matrices of stacks of layers, in the plane-wave
 !! representation of the beams.
 module layer_stacking
+  use constants, only: kappa_offset
   use kinds, only: sp
   use leed_types, only: control, energy_point
   implicit none
@@ -19,10 +20,42 @@ module layer_stacking
   complex(sp), parameter :: c_one = (1.0_sp, 0.0_sp)
   complex(sp), parameter :: c_m_one = (-1.0_sp, 0.0_sp)
 
+  public :: load_layer_matrices
   public :: layer_doubling, combine_bulk_layers, stack_layer
   public :: plane_wave_propagators
 
 contains
+
+  !> Reflection and transmission matrices of one layer type, taken from the
+  !! matrices stored for every layer type. The whole (nmax, nmax) buffers
+  !! are copied, not only the part that the beams in use hold.
+  subroutine load_layer_matrices(layer_type, n_types, nmax, repsto, trapsto, &
+                                 remsto, tramsto, ra, ta, rb, tb)
+    !> Layer type to load.
+    integer, intent(in) :: layer_type
+    !> Number of layer types and size of the matrices of the storage.
+    integer, intent(in) :: n_types, nmax
+    !> Stored reflection and transmission matrices for incidence towards the
+    !! solid, and for incidence away from it.
+    complex(sp), intent(in) :: repsto(n_types, nmax, nmax)
+    complex(sp), intent(in) :: trapsto(n_types, nmax, nmax)
+    complex(sp), intent(in) :: remsto(n_types, nmax, nmax)
+    complex(sp), intent(in) :: tramsto(n_types, nmax, nmax)
+    !> The matrices of layer_type, in the same order as the storage.
+    complex(sp), intent(out) :: ra(nmax, nmax), ta(nmax, nmax)
+    complex(sp), intent(out) :: rb(nmax, nmax), tb(nmax, nmax)
+
+    integer :: i, j
+
+    do j = 1, nmax
+      do i = 1, nmax
+        ra(i, j) = repsto(layer_type, i, j)
+        ta(i, j) = trapsto(layer_type, i, j)
+        rb(i, j) = remsto(layer_type, i, j)
+        tb(i, j) = tramsto(layer_type, i, j)
+      end do
+    end do
+  end subroutine load_layer_matrices
 
   !> Reflection and transmission matrices of a semi-infinite stack of
   !! identical layers (legacy SUBRAS_BLAS), by repeated doubling of the
@@ -487,7 +520,7 @@ contains
       bk2 = point%k_parallel(1) + pq(1, i)
       bk3 = point%k_parallel(2) + pq(2, i)
       xx = cmplx(ak - bk2 * bk2 - bk3 * bk3, &
-                 -2.0_sp * point%imaginary_potential + 0.000001_sp, kind=sp)
+                 -2.0_sp * point%imaginary_potential + kappa_offset, kind=sp)
       ! Phase shift due to perpendicular propagation
       xx = sqrt(xx) * vector(1)
       ! Phase shift due to parallel propagation

@@ -8,7 +8,7 @@
 # e.g. BLAS=-lopenblas); LDLIBS, all libraries refcalc links (default:
 # BLAS). rfactor uses neither BLAS nor LAPACK and links no libraries.
 #
-# PARAM is the dimension file the fixed-form ref-calc sources still INCLUDE
+# PARAM is the dimension file the fixed-form src/param_sizes.f still INCLUDEs
 # (required for refcalc; rfactor sizes its arrays from its input and
 # ignores it); it is copied to BUILDDIR, which also holds objects, module
 # files and executables, so the source tree is never written to. 'debug'
@@ -20,8 +20,9 @@
 # -std=f2018; their objects go to BUILDDIR/obj/<program> and their module
 # files to BUILDDIR/mod/<program>, so modules of the same name in the two
 # programs do not clash. refcalc links them with the fixed-form
-# src/ref-calc.f and lib/lib.tleed.f, which keep their legacy flags and are
-# exempt from -std. <PROGRAM>_SOURCES lists all sources of a program.
+# src/param_sizes.f (the PARAM sizes, used by the driver src/refcalc.f90),
+# which keeps the legacy flags and is exempt from -std.
+# <PROGRAM>_SOURCES lists all sources of a program.
 
 FC = gfortran
 FFLAGS = -O2
@@ -38,8 +39,8 @@ REFCALC_F90 = lib/kinds.f90 lib/constants.f90 lib/leed_types.f90 \
               lib/atomic_scattering.f90 lib/beam_selection.f90 \
               lib/bravais_layer.f90 lib/composite_layer.f90 \
               lib/layer_stacking.f90 lib/surface_amplitudes.f90 \
-              lib/leed_input.f90
-REFCALC_SOURCES = $(REFCALC_F90) src/ref-calc.f lib/lib.tleed.f
+              lib/leed_input.f90 src/refcalc.f90
+REFCALC_SOURCES = src/param_sizes.f $(REFCALC_F90)
 RFACTOR_F90 = lib/rfacsb.f90 src/rfactor.f90
 RFACTOR_SOURCES = $(RFACTOR_F90)
 
@@ -84,16 +85,15 @@ $(B)/obj/refcalc/%.o: %.f90 | $(B)/obj/refcalc $(B)/mod/refcalc
 $(B)/obj/rfactor/%.o: %.f90 | $(B)/obj/rfactor $(B)/mod/rfactor
 	$(FC) $(FFLAGS) $(STD_FFLAGS) -J$(B)/mod/rfactor -o $@ -c $<
 
-# ref-calc: the driver uses the modules, so it depends on their objects
-# (an incremental make rebuilds it when a module changes); lib.tleed.f
-# uses none
-$(B)/ref-calc.o: src/ref-calc.f src/GLOBAL $(B)/PARAM $(REFCALC_F90_OBJ)
-	$(FC) $(FFLAGS) -I$(B) -I$(B)/mod/refcalc -o $@ -c $<
+# ref-calc: the driver (last of REFCALC_F90) also uses the PARAM sizes, so an
+# incremental make rebuilds it when PARAM changes
+$(B)/obj/refcalc/param_sizes.o: src/param_sizes.f $(B)/PARAM \
+                                | $(B)/obj/refcalc $(B)/mod/refcalc
+	$(FC) $(FFLAGS) -I$(B) -J$(B)/mod/refcalc -o $@ -c $<
 
-$(B)/lib.tleed.o: lib/lib.tleed.f src/GLOBAL | $(B)
-	$(FC) $(FFLAGS) -Isrc -I$(B) -o $@ -c $<
+$(B)/obj/refcalc/refcalc.o: $(B)/obj/refcalc/param_sizes.o
 
-$(B)/refcalc: $(REFCALC_F90_OBJ) $(B)/ref-calc.o $(B)/lib.tleed.o
+$(B)/refcalc: $(B)/obj/refcalc/param_sizes.o $(REFCALC_F90_OBJ)
 	$(FC) $(FFLAGS) -o $@ $^ $(LDLIBS)
 
 # rfactor

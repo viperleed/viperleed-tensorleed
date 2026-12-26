@@ -8,7 +8,7 @@
 
 !> Setup and lattice sums of Bravais layers, and spherical harmonics.
 module bravais_layer
-  use constants, only: pi
+  use constants, only: kappa_offset, pi
   use kinds, only: sp
   use leed_output, only: stop_with_error
   use leed_types, only: lattice, energy_point
@@ -17,7 +17,8 @@ module bravais_layer
   private
 
   public :: sublattice_equivalences, lattice_sums, spherical_harmonics
-  public :: bravais_layer_matrices, beams_ylm
+  public :: bravais_layer_matrices, beams_ylm, copy_x_matrices
+  public :: lattice_sum_cutoff
 
   !> Small number to compare the phase factors of sublattice vectors
   !! (the legacy argument EPSD).
@@ -124,6 +125,16 @@ contains
     end do
   end subroutine sublattice_equivalences
 
+  !> The limiting radius of the lattice sums (argument dcut of lattice_sums)
+  !! at the energy inside the crystal, from the imaginary potential vpi; vpi
+  !! counts as at most -0.05.
+  pure function lattice_sum_cutoff(energy, vpi) result(dcut)
+    real(sp), intent(in) :: energy, vpi
+    real(sp) :: dcut
+
+    dcut = -5.0_sp * sqrt(2.0_sp * energy) / min(vpi, -0.05_sp)
+  end function lattice_sum_cutoff
+
   !> Lattice sums over each sublattice of the superlattice (legacy FMAT).
   !! Author: Pendry.
   !!
@@ -185,7 +196,7 @@ contains
 
     czero = cmplx(0.0_sp, 0.0_sp, sp)
     ci = cmplx(0.0_sp, 1.0_sp, sp)
-    kappa = cmplx(2.0_sp * e, -2.0_sp * vpi + 0.000001_sp, sp)
+    kappa = cmplx(2.0_sp * e, -2.0_sp * vpi + kappa_offset, sp)
     kappa = sqrt(kappa)
     ag = sqrt(ak(1) * ak(1) + ak(2) * ak(2))
 
@@ -460,7 +471,7 @@ contains
     complex(sp), parameter :: ru = cmplx(1.0_sp, 0.0_sp, sp)
 
     ya = cmplx(2.0_sp * point%energy, &
-               -2.0_sp * point%imaginary_potential + 0.000001_sp, sp)
+               -2.0_sp * point%imaginary_potential + kappa_offset, sp)
     ya = sqrt(ya)
     do ig = 1, n
       jg = ig + n_offset
@@ -468,7 +479,7 @@ contains
       bk3 = pq(2, jg) + point%k_parallel(2)
       c = bk2 * bk2 + bk3 * bk3
       xa(ig) = cmplx(2.0_sp * point%energy - c, &
-                     -2.0_sp * point%imaginary_potential + 0.000001_sp, sp)
+                     -2.0_sp * point%imaginary_potential + kappa_offset, sp)
       xa(ig) = sqrt(xa(ig))
       b = 0.0_sp
       cf = ru
@@ -584,7 +595,7 @@ contains
     ! perpendicular wave-vector component of each beam
     call beams_ylm(cylm, amult, pq, nt, n, n_offset, point, lmax, lmmax, ylm)
     ya = cmplx(2.0_sp * point%energy, &
-               -2.0_sp * point%imaginary_potential + 0.000001_sp, sp)
+               -2.0_sp * point%imaginary_potential + kappa_offset, sp)
     ya = sqrt(ya)
     do ig = 1, n
       ! Prefactor for reflection and transmission matrix elements
@@ -681,6 +692,21 @@ contains
       ta(jgps, jgps) = ta(jgps, jgps) + ru
     end do
   end subroutine bravais_layer_matrices
+
+  !> Copies the X-matrices of a Bravais layer, the blocks with even and with
+  !! odd l + m of bravais_layer_matrices, as ref-calc does to store them
+  !! per layer type for the tensors and to take them out again.
+  subroutine copy_x_matrices(lev, lod, xevst, xodst, xevst_copy, xodst_copy)
+    !> Number of (l, m) with even and with odd l + m.
+    integer, intent(in) :: lev, lod
+    !> The matrices.
+    complex(sp), intent(in) :: xevst(lev, lev), xodst(lod, lod)
+    !> Their copies.
+    complex(sp), intent(out) :: xevst_copy(lev, lev), xodst_copy(lod, lod)
+
+    xevst_copy = xevst
+    xodst_copy = xodst
+  end subroutine copy_x_matrices
 
   !> Reflection and transmission matrix elements of a Bravais-lattice layer
   !! for one incident beam, from the (1 - X)**(-1) Y T vector and the

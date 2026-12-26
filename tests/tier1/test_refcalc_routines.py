@@ -13,12 +13,17 @@ and RSMF_SIMPLE (with XM and MFOLD_SIMPLE) chained as in ref-calc; and the
 composite layer: SRTLAY with GHMAT, TAUMAT, and RTINV_SIMPLE; and the
 stacking of layers: SUBRAS_BLAS (with TLRTA_BLAS), DBLGAS_MOD and DBGT_MOD;
 the top layer: GET_TOPLAY_PROPAGATORS, and chained with it
-GET_TOPLAY_MULTSCATT and ADREF2T; MULTAMP_OPT; FINAL1 (with ZGE and ZTU) and
-FINALOV; DECIDE; and the computations of RINT_SIMPLE and OUTXIST. Large
+GET_TOPLAY_MULTSCATT and ADREF2T; MULTAMP_OPT; the waves of the tensor loop;
+FINAL1 (with ZGE and ZTU) and
+FINALOV; DECIDE; and the computations of RINT_SIMPLE and OUTXIST; and the inner
+potential, the correction of TST, the parallel momenta, the setup of a composite layer,
+the radius of the lattice sums and the copies of the X-matrices and layer
+matrices of the stacking and the search for the current beam in the beam set of
+ref-calc.f. Large
 arrays are compared by a digest of their bits and their leading values; what
 SUBRAS_BLAS and DECIDE write to stdout is compared as the block STDOUT (its lines).
-For the cases in STOPS the routines stop with an error instead; their
-values in values.json record what the legacy routines gave.
+For the cases in STOPS the routines stop instead; their values in values.json
+record what the legacy routines gave.
 
 The arrays listed as live in values.json (RA and TA of the cases of
 RSMF_SIMPLE, and R_TOP, T_TOP, R_BOT, T_BOT and TSTORE of those of
@@ -62,12 +67,14 @@ from harness.runner import THREAD_ENV
 DATA = Path(__file__).with_name("refcalc_routines")
 CASES = json.loads((DATA / "values.json").read_text())["cases"]
 
-# Cases on which the routines stop with a message that starts with this text
-# on stderr, where the legacy routines gave a result that ref-calc then used
-# wrongly: SLIND with an IDEG that does not fit the lattices (legacy
-# JJS = NL + 1, which indexes past FLMS in FMAT)
+# Cases on which the routines stop, with the exit code and the start of the
+# message on stderr: SLIND with an IDEG that does not fit the lattices, where
+# the legacy routine gave a result that ref-calc then used wrongly (JJS =
+# NL + 1, which indexes past FLMS in FMAT), and a current beam that is not in
+# the beam set, where ref-calc.f stops in the same way (exit code 0)
 STOPS = {
-    "slind_square_p2x2_ideg3": "IDEG = 3 does not fit",
+    "slind_square_p2x2_ideg3": (1, "ref-calc: IDEG = 3 does not fit"),
+    "beamin_absent": (0, "STOP BEAM NOT IN OUTPUT BEAMSET"),
     }
 COMPARED = [c for c in CASES if c["id"] not in STOPS]
 STOPPING = [c for c in CASES if c["id"] in STOPS]
@@ -89,21 +96,15 @@ def _compile(cmd, workdir):
 @pytest.fixture(scope="module", params=[RELEASE, DEBUG], ids=lambda f: f.name)
 def driver(request, tl_root, tmp_path_factory):
     """The driver executable built against the tree's sources of ref-calc: its
-    free-form modules (in the order of the Makefile) and lib/lib.tleed.f."""
+    free-form modules (in the order of the Makefile)."""
     flags = request.param
     workdir = tmp_path_factory.mktemp(f"refcalc-driver-{flags.name}")
     sources = program_sources(tl_root, "refcalc")
-    modules = [src for src in sources if src.suffix == ".f90"]
-    legacy = [src for src in sources if src.name == "lib.tleed.f"]
+    modules = [src for src in sources if src.parent.name == "lib"]
     objects = []
     for src in [*modules, DATA / "driver.f90"]:
         obj = workdir / f"{src.stem}.o"
         _compile(["gfortran", *flags.compile.split(), "-std=f2018", "-w", "-J", str(workdir),
-                  "-c", "-o", str(obj), str(src)], workdir)
-        objects.append(obj)
-    for src in legacy:
-        obj = workdir / f"{src.stem}.o"
-        _compile(["gfortran", *flags.compile.split(), "-w", "-I", str(src.parents[1] / "src"),
                   "-c", "-o", str(obj), str(src)], workdir)
         objects.append(obj)
     exe = workdir / "driver"
@@ -197,13 +198,14 @@ def test_stopping_cases_are_in_values():
 
 @pytest.mark.tier1
 @pytest.mark.parametrize("case", STOPPING, ids=[c["id"] for c in STOPPING])
-def test_routines_stop_where_legacy_result_is_invalid(case, driver):
-    """The routines stop with a non-zero exit code and a message on stderr that starts with STOPS.
+def test_routines_stop(case, driver):
+    """The routines stop with the exit code and the message on stderr of STOPS.
 
-    Failing means the check of an input the legacy routines handled wrongly
-    is gone, or reports another message."""
+    Failing means the check of an input is gone, or reports another message or
+    exit code."""
     proc = subprocess.run([str(driver)], input="\n".join(case["stdin"]) + "\n",
                           capture_output=True, text=True, timeout=RUN_TIMEOUT_S,
                           env={**os.environ, **THREAD_ENV})
-    assert proc.returncode != 0, f"exit code 0; stdout:\n{proc.stdout}"
-    assert proc.stderr.startswith("ref-calc: " + STOPS[case["id"]]), proc.stderr
+    code, message = STOPS[case["id"]]
+    assert proc.returncode == code, f"exit code {proc.returncode}; stdout:\n{proc.stdout}"
+    assert proc.stderr.startswith(message), proc.stderr

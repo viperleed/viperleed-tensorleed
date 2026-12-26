@@ -11,7 +11,7 @@
 !! multiple scattering within them; the reflection and transmission matrices
 !! of the layer.
 module composite_layer
-  use constants, only: pi
+  use constants, only: kappa_offset, pi
   use bravais_layer, only: beams_ylm
   use kinds, only: sp, dp
   use leed_types, only: lattice, energy_point
@@ -21,6 +21,7 @@ module composite_layer
 
   public :: sort_subplanes, interplanar_propagators, subplane_scattering
   public :: copy_subplane_positions, composite_layer_matrices
+  public :: set_up_composite_layer
 
   !> The literal for pi in the estimate of the number of reciprocal-lattice
   !! points of interplanar_propagators; it differs from constants::pi in the
@@ -28,6 +29,53 @@ module composite_layer
   real(sp), parameter :: pi_estimate = 3.1415926_sp
 
 contains
+
+  !> The sizes of the arrays of composite_layer_matrices for a composite layer,
+  !! and the list of the site types in it: each type occurring in the layer
+  !! is listed once, in the order of its first subplane, so that
+  !! subplane_scattering is called once per type.
+  subroutine set_up_composite_layer(stype, tmat, lmmax, nlay2, lmg, lmn, &
+                                    lm2n, ntau, lmt, tsf, lps)
+    !> Site type of each subplane of the layer.
+    integer, intent(in) :: stype(:)
+    !> Atomic t-matrices of all site types, (nsite, lmax + 1).
+    complex(sp), intent(in) :: tmat(:, :)
+    !> (lmax + 1)**2.
+    integer, intent(in) :: lmmax
+    !> nlay * (nlay - 1) / 2 for the nlay subplanes, and the sizes
+    !! 2 * nlay2 * lmmax, nlay * lmmax and 2 * nlay * lmmax.
+    integer, intent(out) :: nlay2, lmg, lmn, lm2n
+    !> Number of site types in the layer, and ntau * lmmax.
+    integer, intent(out) :: ntau, lmt
+    !> Rows 1 ... ntau: the t-matrices of these types; other elements are
+    !! left as they are.
+    complex(sp), intent(inout) :: tsf(:, :)
+    !> Row of tsf of each subplane.
+    integer, intent(out) :: lps(size(stype))
+
+    integer :: tauno(size(tmat, 1))
+    integer :: nlay, isub, il
+
+    nlay = size(stype)
+    nlay2 = nlay * (nlay - 1) / 2
+    lmg = nlay2 * lmmax * 2
+    lmn = nlay * lmmax
+    lm2n = 2 * lmn
+
+    ntau = 0
+    tauno = 0
+    do isub = 1, nlay
+      if (tauno(stype(isub)) == 0) then
+        ntau = ntau + 1
+        tauno(stype(isub)) = ntau
+        do il = 1, size(tmat, 2)
+          tsf(ntau, il) = tmat(stype(isub), il)
+        end do
+      end if
+      lps(isub) = tauno(stype(isub))
+    end do
+    lmt = ntau * lmmax
+  end subroutine set_up_composite_layer
 
   !> Orders the subplanes of a composite layer by increasing position along
   !! +x (legacy SRTLAY); that is from the vacuum side towards the solid.
@@ -234,7 +282,7 @@ contains
       rxr2(1) = -lat%substrate_vector(2, 1) * atv
       rxr2(2) = lat%substrate_vector(1, 1) * atv
     end if
-    k0 = sqrt(cmplx(2.0_sp * e, -2.0_sp * vpi + 0.000001_sp, sp))
+    k0 = sqrt(cmplx(2.0_sp * e, -2.0_sp * vpi + kappa_offset, sp))
     cfac = -16.0_sp * pi * pi * ci / tv
     nlylm = nlay2 * lmmax
 
@@ -326,7 +374,8 @@ contains
             gk2 = gkx * gkx + gky * gky
 
             ! Test for the cutoff
-            kprg = sqrt(cmplx(2.0_sp * e - gk2, -2.0_sp * vpi + 0.000001_sp, sp))
+            kprg = sqrt(cmplx(2.0_sp * e - gk2, &
+                              -2.0_sp * vpi + kappa_offset, sp))
             akp2 = aimag(kprg)
             if (akp2 > tsts) cycle quadrants
             nog = 1
@@ -467,7 +516,7 @@ contains
     lmax = lm - 1
     ak = -0.5_sp / sqrt(cmplx(2.0_sp * point%energy, &
                               -2.0_sp * point%imaginary_potential &
-                              + 0.000001_sp, sp))
+                              + kappa_offset, sp))
     flm = cz
     bk2 = pq(1)
     bk3 = pq(2)
@@ -1280,7 +1329,7 @@ contains
       bk2 = pq(1, jg) + ak2
       bk3 = pq(2, jg) + ak3
       c = bk2 * bk2 + bk3 * bk3
-      xa = cmplx(2.0_sp * e - c, -2.0_sp * vpi + 0.000001_sp, sp)
+      xa = cmplx(2.0_sp * e - c, -2.0_sp * vpi + kappa_offset, sp)
       xa = sqrt(xa)
       rg_perp(ig) = exp(ci * xa * (poss(nlay, 1) - poss(1, 1)))
       do i = 1, nlay

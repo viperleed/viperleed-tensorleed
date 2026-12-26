@@ -2,11 +2,17 @@
 
 Builds generate/refcalc_routines_legacy_driver.f against the baseline's
 legacy lib/lib.tleed.f (gfortran -w, -O2 and -O0), runs it on every input
-set defined in CASES below, checks that both builds give the same bits,
-and writes the inputs (stdin of the driver) and the summaries of the
-results to tier1/refcalc_routines/values.json, which
-tier1/test_refcalc_routines.py compares with tier1/refcalc_routines/driver.f90
-built against the tree under test. Covered: CAAA, CELMG, LXGENT and CPPP
+set defined in CASES below, checks that both builds give the same bits, and
+writes the inputs (stdin of the driver) and the summaries of the results to
+tier1/refcalc_routines/values.json, which tier1/test_refcalc_routines.py
+compares with tier1/refcalc_routines/driver.f90 built against the tree under
+test. Covered: of the statements of ref-calc.f that are routines of their
+own in the free-form sources: the copies of the layer matrices of the
+stacking; the copies of the X-matrices of one Bravais layer; the waves
+passed to a layer in the tensor loop; the inner potential; the correction of
+TST; the parallel momenta; the search for the current beam in the beam set;
+the setup of a composite layer with repeated site types; the radius of the
+lattice sums. Of the setup: CAAA, CELMG, LXGENT and CPPP
 (arrays CAA, CLM, FAC, LX, LXI, LT, LXM, PPP) for every LMAX from 2 to 18,
 and SLIND (V, VL, JJS) for the lattices in LATTICES, one of them with an
 IDEG inconsistent with the lattices, so that the no-match result
@@ -911,6 +917,22 @@ def _top_cases():
     return cases
 
 
+def _propagate_cases():
+    """The cases of the waves onto and from a layer of the tensor loop:
+    5 beams in buffers for 7; only a layer from the second one on with
+    tensor output is processed."""
+    rng = np.random.default_rng(700)
+    n, mknt = 5, 7
+    return [(f"propl_{ident}", f"the tensor loop of ref-calc.f, {what}",
+             ["PROPL", f"{n} {mknt} {istack} {tens}",
+              *[line for size in ((n, n), (n, n), mknt, mknt, mknt)
+                for line in _complex_lines(_random_complex(rng, size))]])
+            for ident, what, istack, tens in (
+                ("top_layer", "the top layer with tensor output", 1, 1),
+                ("no_tensor", "the second layer without tensor output", 2, 0),
+                ("tensor_layer", "the third layer with tensor output", 3, 1))]
+
+
 def _final1_cases():
     """The cases of FINAL1. The matrices have random entries, so ZGE
     interchanges rows; the sparse case has zeros and entries below EMACH."""
@@ -1024,6 +1046,128 @@ def _rint_cases():
     return cases
 
 
+def _load_layer_cases():
+    """The case of the copies of the layer matrices: three layer types with
+    different random matrices, of which the stacked layer 2 is the third."""
+    rng = np.random.default_rng(600)
+    n_types, mknt = 3, 4
+    ltype, istack = [2, 3, 1], 2
+    return [("load_layer_stacked", "the layer matrices of a stacked layer, taken from those "
+             "of three layer types",
+             ["LOADL", f"{n_types} {mknt} {len(ltype)} {istack}", " ".join(map(str, ltype)),
+              *[line for _ in range(4) for line in
+                _complex_lines(_random_complex(rng, (n_types, mknt, mknt)).ravel(order="F"))]])]
+
+
+def _copy_x_matrices_cases():
+    """The case of the copy of the stored X-matrices: the second of three
+    Bravais layers, with non-symmetric blocks of different sizes."""
+    rng = np.random.default_rng(800)
+    lev, lod, nbrav, ibrav = 4, 3, 3, 2
+    return [("copy_x_matrices_second", "the X-matrices of the second of three Bravais "
+             "layers, as the tensor loop of ref-calc.f takes them",
+             ["LOADX", f"{lev} {lod} {nbrav} {ibrav}",
+              *[line for size in (lev, lod) for line in
+                _complex_lines(_random_complex(rng, (size, size, nbrav)).ravel(order="F"))]])]
+
+
+def _exit_beam_index_cases():
+    """The cases of the search for the current beam in the beam set."""
+    psq = (0.5, -0.25)
+
+    def stdin(*offsets):
+        beams = [(-psq[0] + dx, -psq[1] + dy) for dx, dy in offsets]
+        return ["BEAMIN", str(len(beams)), *[_hex(_F32(x)) for x in psq],
+                *[_hex(_F32(x)) for beam in beams for x in beam]]
+
+    return [
+        ("beamin_first_within_tolerance", "the current beam among beams 2e-5 off in one "
+         "component, then 5e-6 off and exact: the first within 1e-5",
+         stdin((2e-5, 0), (0, 2e-5), (5e-6, -5e-6), (0, 0))),
+        ("beamin_last", "only the last beam within 1e-5 in both components",
+         stdin((1, 0), (0, 1), (-2e-5, 0), (0, -5e-6))),
+        ("beamin_absent", "no beam within 1e-5 in both components: the program stops",
+         stdin((2e-5, 0), (0, -2e-5), (1, 1))),
+        ]
+
+
+def _composite_setup_cases():
+    """The case of the sizes and site types of a composite layer: the second of
+    three layer types, with five subplanes of three of the four site types,
+    repeated and not in the order of the types."""
+    rng = np.random.default_rng(900)
+    nsite, lmax1 = 4, 3
+    stype = [[1, 2], [3, 1, 3, 4, 1], [2, 2, 2]]
+    return [("composite_setup_repeated", "a composite layer of five subplanes with "
+             "repeated site types",
+             ["CPSETUP", f"{len(stype)} {max(map(len, stype))} {nsite} {lmax1} 2",
+              " ".join(str(len(s)) for s in stype),
+              *[" ".join(map(str, s)) for s in stype],
+              *_complex_lines(_random_complex(rng, (nsite, lmax1)).ravel(order="F"))])]
+
+
+def _lattice_sum_cutoff_cases():
+    """The case of the limiting radius of the lattice sums: an imaginary
+    potential below the bound -0.05, at it, above it, zero and positive."""
+    calls = [(1.5, -0.18), (5.3, -0.2), (7.0, -0.05), (7.0, -0.049), (3.1, 0.0), (4.4, 0.1)]
+    return [("lattice_sum_cutoff", "the radius of the lattice sums for imaginary potentials "
+             "below, at and above the bound",
+             ["DCUT", str(len(calls)), *[_hex(_F32(x)) for call in calls for x in call]])]
+
+
+def _inner_potential_cases():
+    """The cases of the inner potential: below, at and above the reduced
+    energy 1, with and without the clamp at c4, and with em = 0."""
+    workfn = 4.5
+    c = (-3.0, -80.0, 40.0, -10.9, -10.0, -0.5, 0.2, -0.1)
+    energies = (10.0, 30.0, 45.4999, 45.5, 45.5001, 100.0, 400.0)  # em - workfn = 45.5
+
+    def stdin(em):
+        return ["VINNER", str(len(energies)),
+                *[_hex(_F32(x)) for x in (em, *c, workfn, *energies)]]
+
+    return [
+        ("inner_potential", "the inner potential below, at and above the reduced energy 1, "
+         "at the clamp c4 and above it", stdin(50.0)),
+        ("inner_potential_no_em", "the inner potential with em = 0: the form above the "
+         "reduced energy 1 at all energies", stdin(0.0)),
+        ]
+
+
+def _beam_limit_cases():
+    """The case of the correction of TST: without bulk calculation with one
+    layer and with more, and with bulk calculation, with either spacing the
+    smaller one."""
+    calls = [(1, 1, 0.001, 3.0, 2.0), (1, 3, 0.001, 3.0, 2.0), (0, 1, 0.001, 3.0, 2.0),
+             (0, 1, 0.002, 1.7, 2.6), (0, 3, 0.0005, 3.85, 3.7)]
+    stdin = ["BEAMLIM", str(len(calls))]
+    for tslab, nstack, *reals in calls:
+        stdin += [f"{tslab} {nstack}", *[_hex(_F32(x)) for x in reals]]
+    return [("beam_limit", "TST without a bulk calculation for one and three layers, and "
+             "with one, the bulk or the minimum spacing the smaller", stdin)]
+
+
+def _parallel_momenta_cases():
+    """The cases of the parallel momenta: normal and oblique incidence, with
+    output beams that are a subset of the beam list, in another order."""
+    spqf = [(0, 0), (1, 0), (0, 1), (-1, -1), (0.5, 0.5), (2, -1)]
+    npu = [6, 1, 4, 5]
+    rar1, rar2 = (1.2345, 0.0), (-0.617, 1.0693)
+
+    def stdin(theta, fi):
+        return ["PARMOM", f"{len(npu)} {len(spqf)}",
+                *[_hex(x) for x in (_crystal_energy(137.0), -_F32(_INNER_EV) / _HARTREE,
+                                    _F32(theta), _F32(fi), *map(_F32, (*rar1, *rar2)))],
+                *[_hex(_F32(x)) for beam in spqf for x in beam], " ".join(map(str, npu))]
+
+    return [
+        ("parallel_momenta_normal", "normal incidence, output beams not in list order",
+         stdin(0.0, 0.0)),
+        ("parallel_momenta_oblique", "oblique incidence, output beams not in list order",
+         stdin(0.3, 1.1)),
+        ]
+
+
 def _outxist_cases():
     """The case of the beam search of OUTXIST: output beams found once, found
     twice (the last one counts), not in the beam set (zero), and within and
@@ -1043,10 +1187,17 @@ def _outxist_cases():
 
 
 def _amplitude_cases():
-    """The cases of the routines of the top layer, the tensor amplitudes,
-    DECIDE, the intensities and the output beams."""
-    return [*_top_cases(), *_final1_cases(), *_finalov_cases(), *_decide_cases(),
-            *_rint_cases(), *_outxist_cases()]
+    """The cases of the routines of the X-matrix and layer copies, the top layer, the tensor amplitudes,
+    DECIDE, the inner potential, the beam limit,
+    the parallel momenta, the intensities and the output beams."""
+    return [*_copy_x_matrices_cases(), *_load_layer_cases(),
+            *_top_cases(), *_propagate_cases(),
+            *_final1_cases(), *_finalov_cases(), *_decide_cases(),
+            *_rint_cases(), *_inner_potential_cases(),
+            *_beam_limit_cases(), *_parallel_momenta_cases(),
+            *_exit_beam_index_cases(), *_outxist_cases(),
+            *_composite_setup_cases(),
+            *_lattice_sum_cutoff_cases()]
 
 
 def build_legacy_driver(tl, workdir, flags):
