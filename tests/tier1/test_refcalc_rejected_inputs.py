@@ -31,8 +31,6 @@ CASE_MIX, RUN_MIX = next((c, r) for c, r in iter_runs(("refcalc",), only=("ag100
                          if r.name == "E045_L06")
 CASE_PS2, RUN_PS2 = next((c, r) for c, r in iter_runs(("refcalc",), only=("ag100_psformat2",))
                          if r.name == "E045_L06")
-
-
 RUN_AG = next(r for _, r in iter_runs(("refcalc",), only=("ag100",))
               if r.name == "E045_L06")
 RUN_CU = next(r for _, r in iter_runs(("refcalc",), only=("cu111",))
@@ -97,7 +95,7 @@ def _em(value):
 # (id, FIN text, message that must be on stderr)
 REJECTED = [
     pytest.param(lambda: _fin("number of Bravais sublayers in layer 2", 0),
-                 "Number of subplanes in layer type 2 less than 1",
+                 "Number of subplanes in layer type 2 = 0 is less than 1",
                  id="nsub-zero"),
     # NSITE = 2 differs from NEL = 4 here, so the bound cannot be mistaken
     pytest.param(lambda: _fin("Atom N=2 (Ag)", 3, run=RUN_MIX),

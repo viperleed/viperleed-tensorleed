@@ -273,7 +273,7 @@ contains
           if (l1 < l2 .or. (l1 == l2 .and. abs(m1) < abs(m2))) cycle
         end if
         lmin = max(abs(l1 - l2), abs(m2 - m1) + mod(abs(l1 - l2) + abs(m2 - m1), 2))
-        count = count + max(0, (l1 + l2 - lmin + 2) / 2)
+        count = count + (l1 + l2 - lmin + 2) / 2
       end do
     end do
   end function composite_layer_coefficient_count
@@ -297,7 +297,7 @@ contains
             m3 = -l3 + 1 - ii
             do i3 = 1, il3
               la1 = max(abs(l2 - l3), abs(m2 - m3))
-              count = count + max(0, (l2 + l3 - la1 + 2) / 2)
+              count = count + (l2 + l3 - la1 + 2) / 2
               m3 = m3 + 2
             end do
           end do

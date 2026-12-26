@@ -15,6 +15,9 @@
 # The executables BINDIR/ref-calc and BINDIR/rfactor go to bin/; objects and
 # module files go to BUILDDIR (build/). Nothing else in the source tree is
 # written. BINDIR does not follow BUILDDIR: set both to build elsewhere.
+# A build with other FFLAGS (also with BUILDDIR set alone) therefore puts its
+# executables in bin/ too, and a plain make afterwards does not rebuild them:
+# get the default build back with make clean followed by make, or with make -B.
 # 'debug' builds PROGRAMS (default: both, of 'refcalc' and 'rfactor') with
 # DEBUG_FFLAGS, objects and executables in BUILDDIR/debug, e.g.
 # make debug PROGRAMS=rfactor

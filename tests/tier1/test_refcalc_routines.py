@@ -44,7 +44,6 @@ __license__ = 'GPLv3+'
 
 import json
 import os
-import shlex
 import subprocess
 from pathlib import Path
 
@@ -58,8 +57,9 @@ from generate.make_refcalc_routine_values import (
     run_legacy_driver,
     )
 from generate.routine_values import FLAG_SETS
-from harness.build import DEBUG, RELEASE, cached_dir, program_sources
+from harness.build import DEBUG, RELEASE, cached_dir
 from harness.cases import RUN_TIMEOUT_S
+from harness.fortran_driver import build_driver
 from harness.paths import PathNotConfigured
 from harness.routine_blocks import summarize
 from harness.runner import THREAD_ENV
@@ -86,31 +86,13 @@ NO_BASELINE_MSG = ("the live cases of refcalc_routines/values.json compare with 
                    "or set baseline_tl_root (tests/local.toml) or TL_TEST_BASELINE")
 
 
-def _compile(cmd, workdir):
-    """Run a compiler command in workdir; fail the test with its output on error."""
-    proc = subprocess.run(cmd, capture_output=True, text=True, cwd=workdir)
-    if proc.returncode != 0:
-        pytest.fail(f"driver build failed ({shlex.join(cmd)}):\n{proc.stdout}{proc.stderr}")
-
-
 @pytest.fixture(scope="module", params=[RELEASE, DEBUG], ids=lambda f: f.name)
 def driver(request, tl_root, tmp_path_factory):
     """The driver executable built against the tree's sources of ref-calc: its
     free-form modules (in the order of the Makefile)."""
     flags = request.param
-    workdir = tmp_path_factory.mktemp(f"refcalc-driver-{flags.name}")
-    sources = program_sources(tl_root, "refcalc")
-    modules = [src for src in sources if src.parent.name == "lib"]
-    objects = []
-    for src in [*modules, DATA / "driver.f90"]:
-        obj = workdir / f"{src.stem}.o"
-        _compile(["gfortran", *flags.compile.split(), "-std=f2018", "-w", "-J", str(workdir),
-                  "-c", "-o", str(obj), str(src)], workdir)
-        objects.append(obj)
-    exe = workdir / "driver"
-    _compile(["gfortran", *flags.compile.split(), "-o", str(exe),
-              *map(str, objects), *flags.link.split()], workdir)
-    return exe
+    return build_driver(tl_root, DATA / "driver.f90", flags,
+                        tmp_path_factory.mktemp(f"refcalc-driver-{flags.name}"))
 
 
 @pytest.fixture(scope="session")

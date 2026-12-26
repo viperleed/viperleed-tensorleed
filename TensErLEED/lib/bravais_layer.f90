@@ -142,10 +142,9 @@ contains
   !! ideg is limited to 6 (arrays anc, ans). Do not use ideg = 1; ideg = 3
   !! is preferable over ideg = 6.
   !!
-  !! The arrays flms, v and jjs are explicitly shaped; the driver passes the
-  !! contiguous leading part of its larger arrays (its nl equals the leading
-  !! extent, see sublattice_equivalences). The work arrays scc and sa are
-  !! small (ideg <= 6) and automatic.
+  !! The arrays flms, v and jjs are explicitly shaped; the driver allocates
+  !! them with exactly these sizes. The work arrays scc and sa are small
+  !! (ideg <= 6) and automatic.
   subroutine lattice_sums(flms, v, jjs, nl, nls, dcut, lat, lmax, klm, point)
     !> Number of sublattices.
     integer, intent(in) :: nl

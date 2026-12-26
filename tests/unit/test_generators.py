@@ -195,6 +195,16 @@ def test_check_only_modes_refuse_wrong_commit(module, args, work, repo, tmp_path
     action.assert_not_called()
 
 
+def test_poisoned_runs_of_generated_cases_match_their_systems(monkeypatch, mocker, tmp_path):
+    """Every system of make_refcalc_cases has a committed case, which marks the
+    runs its SystemDef names."""
+    systems = _generator("systems", monkeypatch, mocker, tmp_path).SYSTEMS
+    committed = {case.name: {run.name for run in case.runs if run.poison_heap}
+                 for case in load_cases_from(CASES_DIR, "refcalc") if case.name in systems}
+    assert committed
+    assert committed == {name: set(system.poisoned_runs) for name, system in systems.items()}
+
+
 def test_hand_cases_match_their_derivation():
     """The committed hand-made cases are what make_hand_cases derives from their sources."""
     assert make_hand_cases.main(["--check"]) == 0
@@ -247,14 +257,6 @@ def test_changed_expected_line_breaks_identity(tmp_path):
 
 
 # ------------------------------------------------ generated benchmark inputs ---
-
-def test_poisoned_runs_of_generated_cases_match_their_systems(monkeypatch, mocker, tmp_path):
-    """The committed cases of make_refcalc_cases mark the runs their SystemDef names."""
-    systems = _generator("systems", monkeypatch, mocker, tmp_path).SYSTEMS
-    committed = {case.name: {run.name for run in case.runs if run.poison_heap}
-                 for case in load_cases_from(CASES_DIR, "refcalc") if case.name in systems}
-    assert committed == {name: set(systems[name].poisoned_runs) for name in committed}
-
 
 def _files(case_dir):
     """{relative path: bytes} of every file in case_dir."""

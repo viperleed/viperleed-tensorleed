@@ -27,7 +27,7 @@ module leed_input
 
   private
 
-  public :: read_input, read_geometry, int_text
+  public :: read_input, read_geometry
 
   !> Range of LMAX: at LMAX = 1 the legacy program is undefined; 18 is the
   !! largest LMAX for which the legacy Clebsch-Gordan tables existed.
@@ -399,11 +399,8 @@ contains
         end if
         read (unit, '(I3)') layer%n_subplanes
 
-        if (layer%n_subplanes <= 0) then
-          call stop_with_error("Number of subplanes in layer type " &
-                               // int_text(iltype) &
-                               // " less than 1 ? - please correct!")
-        end if
+        call require_at_least("Number of subplanes in layer type " &
+                              // int_text(iltype), layer%n_subplanes, 1)
         geom%max_subplanes = max(geom%max_subplanes, layer%n_subplanes)
 
         if (layer%n_subplanes == 1) then

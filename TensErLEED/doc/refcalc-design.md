@@ -364,8 +364,9 @@ input, and sizing them with the number in use at each energy is stage 8c.
 | `CAA`, `CLM` | `LMAX`, through `composite_layer_coefficient_count` and `matrix_coefficient_count` |
 
 Arrays for composite layers have size zero if the input has no composite
-layer, those for Bravais layers if it has no Bravais layer. `tests/tier1/test_reader_sizes.py` checks that the
-readers and counting functions give the sizes that
+layer (except `RG_PERP`, `XH`, `HGHD`, `ROM` and `TOM`, whose sizes do not
+depend on the subplanes), those for Bravais layers if it has no Bravais layer.
+`tests/tier1/test_reader_sizes.py` checks that the readers and counting functions give the sizes that
 `tests/harness/param_size.py` derives independently from the legacy input.
 
 Before it uses a count as a size or index, the reader checks it and stops

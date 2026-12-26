@@ -5,8 +5,8 @@ See tests/README.md, section 'Build contract':
   directory and run make -B -C <copy> <program> BUILDDIR=<dir> BINDIR=<dir>
   FC=gfortran FFLAGS=... LDLIBS=... [PARAM=<file>] there, with PARAM passed while one
   of the program's sources (as the Makefile lists them in
-  <PROGRAM>_SOURCES) still INCLUDEs 'PARAM' (during the refactor). The
-  build fails if a compiler line make runs lacks FFLAGS
+  <PROGRAM>_SOURCES) still INCLUDEs 'PARAM'.
+  The build fails if a compiler line make runs lacks FFLAGS
   (unflagged_compiler_lines).
 - Legacy mode (no TensErLEED/Makefile): compile the program's sources with
   the case's PARAM the same way viperleed does.
@@ -14,8 +14,8 @@ Executables are cached in tests/.build-cache/<program>-<hash>/, where the
 hash covers the build mode, the flags, the full compiler version text and the resolved
 BLAS/LAPACK libraries (toolchain()), the PARAM file if used, and every
 file under TensErLEED/ except the in-tree build products (PRODUCT_DIRS;
-Makefile mode) or the program's source files (legacy mode), including their paths relative to the tree. The build fails
-if that hash changes during the build (the build must not modify the tree).
+Makefile mode) or the program's source files (legacy mode), including their
+paths relative to the tree. The build fails if that hash changes during the build (the build must not modify the tree).
 Concurrent processes (pytest -n, parallel suite runs) build each cache entry
 once: the build of an entry holds a lock file in tests/.build-cache.locks/,
 and processes waiting for it use the finished executable.

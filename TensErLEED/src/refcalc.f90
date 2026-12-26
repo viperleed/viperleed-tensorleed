@@ -108,8 +108,6 @@
 !  title: descriptive title for calculation to be performed
 !  TVA  : area of (1x1) unit mesh
 !  TVB  : area of superlattice unit mesh
-!  ASB  : convergence criterion - should be set .le. the smallest interlayer
-!         distance for which layer doubling is used (enters into TST)
 !  ASE  : distance between first layer coordinate and onset of inner potential
 !  V,VL,JJS : variables for sublattice_equivalences
 !  TSTS : convergence criterion
@@ -344,6 +342,8 @@
 !  TEST : cutoff for rec. lattice sum in composite_layer_matrices
 !  GH   : matrix containing inter-subplanar propagators for composite layer
 !  RG   : inter-subplanar plane-wave phase shifts
+!  RG_PERP: plane-wave phase factor of each beam across a composite layer,
+!         from its first to its last subplane in the order of POSS
 !  TS,TG,VT,TH: working spaces for composite_layer_matrices
 !  IPL  : working space for matrix inversions
 !  XH   : working space for subroutine solve_pivoted
@@ -367,7 +367,6 @@
   INTEGER, ALLOCATABLE :: NUGH(:), NGEQ(:)
   REAL, ALLOCATABLE :: TEST(:)
   COMPLEX, ALLOCATABLE :: GH(:,:), RG(:,:,:), TS(:), TG(:), VT(:), TH(:,:)
-  ! Added MRiva 22021-09-21. Replaces the last 'row' of RG, which is now 2 instead of 3
   COMPLEX, ALLOCATABLE :: RG_PERP(:)
   INTEGER, ALLOCATABLE :: IPL(:)
   COMPLEX, ALLOCATABLE :: XH(:), HGHD(:), RG1(:), RG2(:)
@@ -434,8 +433,6 @@
 
 !      INTEGER NOUT
 !      DIMENSION NOUT(5)
-
-!  data statements
 
 !  end header - begin actual computation
 
@@ -575,6 +572,8 @@
 !  XI: top_layer_amplitudes sets it only if the incident beam is the first
 !      of PQ; beam_intensities and output_beam_amplitudes read it
 !  HGHD: spherical_hankel leaves it unchanged for a vanishing argument
+!  The unset tail of ADOWN is copied too (propagate_to_layer, aplus = adown)
+!  but never used.
 
   PQ = 0.
   XI = 0.

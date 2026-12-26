@@ -23,6 +23,11 @@ from .gitrepo import git
 PROGRAMS = ("refcalc", "rfactor")
 
 
+def _compiler_lines(stdout):
+    """The compile and link commands that make printed."""
+    return [line for line in stdout.splitlines() if line.startswith("gfortran")]
+
+
 def test_free_form_sources_compile_with_std_f2018(tl_root, tmp_path):
     """A build of both programs compiles each free-form source with -std=f2018
     and succeeds, so a non-standard construct in any of them fails it."""
@@ -77,9 +82,11 @@ def test_plain_make_in_a_clean_checkout(tl_root, tmp_path):
     make = ["make", "-C", str(tree)]
     first = subprocess.run(make, capture_output=True, text=True)
     assert first.returncode == 0, first.stderr[-3000:]
+    built = _compiler_lines(first.stdout)
+    assert any(" -c " in line for line in built), f"no compile command:\n{first.stdout}"
+    assert any(" -c " not in line for line in built), f"no link command:\n{first.stdout}"
     assert all((tree / "bin" / name).is_file() for name in ("ref-calc", "rfactor"))
     assert git(tmp_path, "status", "--porcelain", "--untracked-files=all") == ""
     second = subprocess.run(make, capture_output=True, text=True)
     assert second.returncode == 0, second.stderr[-3000:]
-    assert not [line for line in second.stdout.splitlines()
-                if line.startswith("gfortran")]
+    assert not _compiler_lines(second.stdout)
