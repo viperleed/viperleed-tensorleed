@@ -148,7 +148,7 @@ Column "I/O" marks routines that read or write files; their I/O moves to
 | `LEED` (program) | `ref-calc.f` | `refcalc.f90` | every stage; free form 8a, done | held all COMMON blocks (section 4); opens `fd.out` (unit 7), `amp.out` (unit 8) |
 | `READIN` | `lib.tleed.f` | `leed_input` | 2 | I/O: stdin, echo to stdout; `SLIND` is called after the reader |
 | `READGEO` | `lib.tleed.f` | `leed_input` | 2 | I/O: stdin, echo to stdout |
-| `SLIND` | `lib.tleed.f` | `bravais_layer` | 3, done | `sublattice_equivalences`; takes the `lattice` type instead of `/SL/`; when a rotation through `360/IDEG` degrees maps a sublattice onto none (`NL > 1`, `IDEG` inconsistent with the lattices), it stops with an error (section 6) naming `IDEG`, the sublattice and the rotation; the legacy code set `JJS` to `NL + 1` there, which `FMAT` uses as an index past `FLMS` |
+| `SLIND` | `lib.tleed.f` | `bravais_layer` | 3, done | `sublattice_equivalences`; takes the `lattice` type instead of `/SL/`; when a rotation through `360/IDEG` degrees maps a sublattice onto none (`NL > 1`, `IDEG` inconsistent with the lattices), it stops with an error (section 6) naming `IDEG`, the sublattice and the rotation (for `IDEG` > 2, `read_input` has already rejected superlattice vectors that are not of equal length enclosing `360/IDEG` degrees, section 5); the legacy code set `JJS` to `NL + 1` there, which `FMAT` uses as an index past `FLMS` |
 | `FACT` | `lib.tleed.f` | `angular_coefficients` | 3, done | function `scaled_factorial`; single-precision literals kept |
 | `CA` | `lib.tleed.f` | `angular_coefficients` | 3, done | function `composite_layer_coefficient`; default-`REAL` intermediates and the literal `12.56637` kept |
 | `CAAA` | `lib.tleed.f` | `angular_coefficients` | 3, done | `composite_layer_coefficients` |
@@ -374,7 +374,18 @@ Before it uses a count as a size or index, the reader checks it and stops
 the superlattice/substrate area ratio, rounded to the nearest integer;
 `NPUN`, `NSITE`, `NLTYPE`, `NSTACK`, `NEL` and each beam-set size >= 1;
 `NPSI` >= 2; `LMAX` in 2 to 18; each entry of `NPU` within the beam list; `EM`
-not negative.
+not negative; `LAY` 1 or 2 for each layer type.
+
+The reader also stops on input that contradicts itself:
+
+- a layer record after the `NSTACK` stacked layers (a line that starts with a
+  non-zero integer in its first three columns; comment lines may follow);
+- `NL1`, `NL2` that do not give distinct sublattices (e.g. exchanged);
+- for `IDEG` > 2, superlattice vectors that are not of equal length or do not
+  enclose 360/`IDEG` degrees (5e-3 allowed in the length ratio and in the
+  cosine).
+
+A too small `NPUN` is accepted: fewer beams are written, all of them correct.
 
 The legacy program takes four values from `PARAM` that cannot be derived
 from its input and change results or parsing: `IDEG`, the repetitions `NL1`,
@@ -417,7 +428,8 @@ starting in column 46 as for `IFORM`):
    44                                        NPSI (TL >= 3.0.0)
 ```
 
-The reader reads only this format and stops if a record is missing or short.
+The reader reads only this format and stops if a record is missing or short,
+or if its values fail the checks above.
 viperleed writes these records from stage 9 on; until then the test suite
 converts each frozen input for the tree under test
 (`tests/harness/fin_convert.py`), with the values of the case's `PARAM` file,
@@ -458,7 +470,10 @@ change.
   and passed explicitly; no array temporaries for large arrays (checked
   with `-Warray-temporaries`).
 - **Errors.** Invalid input stops with a `ref-calc:` message on stderr and a
-  non-zero exit code.
+  non-zero exit code. Besides single values out of range, this covers a layer
+  record after the `NSTACK` layers, `NL1`/`NL2` that repeat a sublattice,
+  superlattice vectors that do not fit `IDEG` > 2 and a `LAY` code other than 1
+  or 2 (section 5).
 - **File names.** viperleed (before TensErLEED 3.0.0) builds `ref-calc`
   from the first matches of `lib/lib.tleed*` and `src/ref-calc*`, and
   `delta` from `lib/lib.tleed*`, `lib/lib.delta*` and `src/delta*`; it builds
