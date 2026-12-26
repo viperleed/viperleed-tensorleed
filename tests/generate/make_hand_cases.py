@@ -57,7 +57,9 @@ stays the same and only the input form differs:
   ASB is not set for the first component, and ref-calc divides by
   AMIN1(ASB(1), ASA(1)) (legacy ref-calc.f:680, SIGFPE in the debug build with
   legacy and ported code alike); the run opts out of the debug build
-  (README, 'Rules').
+  (README, 'Rules'). E045-047_L06_ef_on_grid has EF exactly on the energy
+  grid (EI, EF, DE = 45, 47, 1 eV, exact in binary), whereas viperleed
+  writes EF 0.01 eV above the last energy: the energy EEV = EF is computed.
 - ir100_2x1_o_thick_oblique: runs E050_L06 and E110-122_L07 of
   ir100_2x1_o_thick at oblique incidence (THETA, FI as ag100_oblique,
   OBLIQUE_INCIDENCE). It is the only case with a Bravais tensor layer
@@ -180,6 +182,8 @@ PS2_FIRST_ENERGIES = (15.852, 17.667)
 LMAX10_SIZES = (34914, 36124)
 # ag100_input_forms/E045_L06_asbulk_small: ASBULK(1), A
 SMALL_ASBULK = 1.2
+# ag100_input_forms/E045-047_L06_ef_on_grid: EI, EF, DE (eV; three energies)
+EF_ON_GRID_ENERGIES = (45.0, 47.0, 1.0)
 # ir100_2x1_o_unsorted/E118_L07_three_heights: x (A, along the surface
 # normal, growing into the crystal) of the Ir N=2 sublayer, moved deeper
 # from 1.1504 so that the three sublayers of the composite layer have
@@ -788,11 +792,17 @@ def ag100_input_forms():
         param_e045,
         no_debug=["TSLAB = 1 leaves ASB(1) unset; ref-calc.f divides by AMIN1(ASB(1),",
                   "ASA(1)) (legacy ref-calc.f:680, SIGFPE in the debug build)."])
+    add("E045-047_L06_ef_on_grid",
+        set_fin_line(fin_e045, "EI,EF,DE",
+                     "".join(f"{e:9.2f}" for e in EF_ON_GRID_ENERGIES)),
+        param_e045)
     return {"program": "refcalc", "name": case,
             "description": "Ag(100) as ag100 with input forms viperleed does not write: "
                            "LMAX = 10, 15, 16 and 30 output beams (NPUN), ASBULK different "
-                           "from ASA, with and without a user-given bulk stack (TSLAB = 1)",
-            "covers": ["lmax-10", "npun-records", "asbulk", "tslab-1", "tensors"],
+                           "from ASA, with and without a user-given bulk stack (TSLAB = 1), "
+                           "EF exactly on the energy grid",
+            "covers": ["lmax-10", "npun-records", "asbulk", "tslab-1", "ef-on-grid",
+                       "tensors"],
             "runs": runs, "inputs": inputs}
 
 
