@@ -1113,24 +1113,21 @@ C  MULTAMP_OPT on N beams in buffers for MKNT
 C  The waves onto and from a layer of the stack as ref-calc.f computes
 C  them in its tensor loop
       IMPLICIT NONE
-      INTEGER NT, MKNT, ISTACK, IBEAM, ITENS
-      INTEGER, ALLOCATABLE :: TENS(:)
+      INTEGER NT, MKNT, ISTACK, IBEAM, ANY_TENS
       COMPLEX, ALLOCATABLE :: EFSCAM(:,:,:), EFSCAP(:,:,:)
       COMPLEX, ALLOCATABLE :: APLUS(:), AMINUS(:), ADOWN(:)
 
-      READ(5,*) NT, MKNT, ISTACK, ITENS
-      ALLOCATE(TENS(ISTACK), EFSCAM(MKNT,MKNT,ISTACK),
+      READ(5,*) NT, MKNT, ISTACK, ANY_TENS
+      ALLOCATE(EFSCAM(MKNT,MKNT,ISTACK),
      +         EFSCAP(MKNT,MKNT,ISTACK), APLUS(MKNT), AMINUS(MKNT),
      +         ADOWN(MKNT))
-      TENS = 0
-      TENS(ISTACK) = ITENS
       CALL LOADM(EFSCAM(1,1,ISTACK), NT, MKNT)
       CALL LOADM(EFSCAP(1,1,ISTACK), NT, MKNT)
       CALL RDC(APLUS, MKNT)
       CALL RDC(AMINUS, MKNT)
       CALL RDC(ADOWN, MKNT)
 
-      IF ((ISTACK.ge.2).and.(TENS(ISTACK).eq.1)) THEN
+      IF ((ISTACK.ge.2).and.(ANY_TENS.eq.1)) THEN
 
         DO IBEAM = 1,MKNT
 

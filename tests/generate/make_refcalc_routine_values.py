@@ -919,18 +919,18 @@ def _top_cases():
 
 def _propagate_cases():
     """The cases of the waves onto and from a layer of the tensor loop:
-    5 beams in buffers for 7; only a layer from the second one on with
-    tensor output is processed."""
+    5 beams in buffers for 7; if any tensor is requested, every layer
+    from the second one on is processed."""
     rng = np.random.default_rng(700)
     n, mknt = 5, 7
     return [(f"propl_{ident}", f"the tensor loop of ref-calc.f, {what}",
-             ["PROPL", f"{n} {mknt} {istack} {tens}",
+             ["PROPL", f"{n} {mknt} {istack} {any_tens}",
               *[line for size in ((n, n), (n, n), mknt, mknt, mknt)
                 for line in _complex_lines(_random_complex(rng, size))]])
-            for ident, what, istack, tens in (
-                ("top_layer", "the top layer with tensor output", 1, 1),
-                ("no_tensor", "the second layer without tensor output", 2, 0),
-                ("tensor_layer", "the third layer with tensor output", 3, 1))]
+            for ident, what, istack, any_tens in (
+                ("top_layer", "the top layer, tensors requested", 1, 1),
+                ("no_tensor", "the second layer, no tensor requested", 2, 0),
+                ("deeper_layer", "the third layer, tensors requested", 3, 1))]
 
 
 def _final1_cases():
