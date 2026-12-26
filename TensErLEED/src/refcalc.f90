@@ -31,9 +31,10 @@
 !
   program refcalc
 
-!  array sizes from the dimension file PARAM
+!  sizes of the dimension file PARAM, only to check the input against them
 
-  USE param_sizes
+  USE param_sizes, ONLY: MIDEG, MNL1, MNL2, MNL, MKNBS, MKNT, MNPUN, &
+      MNPSI, MNEL, MLMAX, MNSITE, MNLTYPE, MNBRAV, MNSUB, MNSTACK
 
 !  constants and kinds
 
@@ -89,24 +90,21 @@
 
   IMPLICIT NONE
 
-!  set derived parameters
-
-  INTEGER MNFAC,MN,MNN1,MNN2,MNN3,MKLM,MLEV,MLEV2,MLOD
-  PARAMETER (MNFAC = 4*MLMAX + 3)
-  PARAMETER (MN = 2*MLMAX+1)  !Huge
-  PARAMETER (MNN1=MN,MNN2=MLMAX1,MNN3=MLMAX1)
-  PARAMETER (MKLM = MN*(MN+1)/2)  !Huge
-  PARAMETER (MLEV = MLMAX1*(MLMAX1+1)/2)
-  PARAMETER (MLEV2 = 2 * MLEV)
-  PARAMETER (MLOD = MLMMAX-MLEV)
-
 !  variable and array declarations in order of appearance
 
-!  storage for variable dimensions (see PARAM)
+!  variable dimensions, from the input
 
   INTEGER NL
   INTEGER KNBS,KNT,NPUN,NT0,NPSI,NEL,LMAX1
   INTEGER NSITE,NLTYPE,NSTACK,NNSUB,NBRAV
+
+!  NCOMP: number of composite layer types
+!  NCSUB: largest number of subplanes if there is a composite layer type,
+!         else 0: the size of the work arrays of composite_layer_matrices
+!  NSUB2MAX: number of pairs of NCSUB subplanes
+!  LMNMAX: NCSUB*LMMAX
+
+  INTEGER NCOMP,NCSUB,NSUB2MAX,LMNMAX
 
   REAL EMACH
 
@@ -136,12 +134,9 @@
   CHARACTER(LEN=80) TITLE
   REAL TVA,TVB,TV
   REAL ASE
-  REAL V
-  DIMENSION  V(MNL,2)
-  COMPLEX VL
-  DIMENSION VL(MNL,2)
-  INTEGER JJS
-  DIMENSION JJS(MNL,MIDEG)
+  REAL, ALLOCATABLE :: V(:,:)
+  COMPLEX, ALLOCATABLE :: VL(:,:)
+  INTEGER, ALLOCATABLE :: JJS(:,:)
   REAL TST,TSTS
   REAL THETA,FI
   REAL VV  ! AMI note: V0 removed in v1.71
@@ -171,8 +166,7 @@
 !  OUTNO: file channel numbers for the tensor output file of each
 !         subplane ISUB of stacked layer ISTACK
 
-  INTEGER OUTNO
-  DIMENSION OUTNO(MNSTACK,MNSUB)
+  INTEGER, ALLOCATABLE :: OUTNO(:,:)
 
 !  general variables for computation
 
@@ -200,19 +194,14 @@
   REAL T0,T
   REAL AIDENT
   INTEGER LMMAX,KLM,LEV,LOD,LEV2,NCAA
-  REAL CAA
-  DIMENSION CAA(MNLMO)
+  REAL, ALLOCATABLE :: CAA(:)
   INTEGER NLM
-  REAL CLM
-  DIMENSION CLM(MNLM)
+  REAL, ALLOCATABLE :: CLM(:)
   INTEGER NFAC
-  DOUBLE PRECISION FAC
-  DIMENSION FAC(MNFAC)
-  INTEGER LX,LXI,LXM,LT
-  DIMENSION LX(MLMMAX),LXI(MLMMAX),LXM(MLMMAX),LT(MLMMAX)
+  DOUBLE PRECISION, ALLOCATABLE :: FAC(:)
+  INTEGER, ALLOCATABLE :: LX(:), LXI(:), LXM(:), LT(:)
   INTEGER NN1,NN2,NN3
-  REAL PPP
-  DIMENSION PPP(MNN1,MNN2,MNN3)  !small, kB
+  REAL, ALLOCATABLE :: PPP(:,:,:)
 
 !  loop counters, output channel and sizes set in the driver
 
@@ -234,8 +223,7 @@
   REAL E,EEV
   REAL DCUTS
   REAL KSQ,AK2,AK3
-  REAL PSQ,AK2M,AK3M
-  DIMENSION PSQ(2,MNT0),AK2M(MNT0),AK3M(MNT0)
+  REAL, ALLOCATABLE :: PSQ(:,:), AK2M(:), AK3M(:)
 
 !  variables for atomic t-matrix calculation
 
@@ -252,16 +240,11 @@
 
   REAL DR0,DRPER,DRPAR
   REAL VSITE
-  COMPLEX AF,CAF
-  DIMENSION AF(MLMAX1),CAF(MLMAX1)
-  REAL PHS
-  DIMENSION PHS(MLMAX1)
-  COMPLEX DEL,CTAB,SUM
-  DIMENSION DEL(MLMAX1),CTAB(MNN3),SUM(MNN2)
-  COMPLEX(dp) BJ
-  DIMENSION BJ(MNN1)
-  COMPLEX TMAT
-  DIMENSION TMAT(MNSITE,MLMAX1)
+  COMPLEX, ALLOCATABLE :: AF(:), CAF(:)
+  REAL, ALLOCATABLE :: PHS(:)
+  COMPLEX, ALLOCATABLE :: DEL(:), CTAB(:), SUM(:)
+  COMPLEX(dp), ALLOCATABLE :: BJ(:)
+  COMPLEX, ALLOCATABLE :: TMAT(:,:)
 
 !  variables for NEXIT loop
 
@@ -296,12 +279,9 @@
 !  NT   : total number of beams included in calculation at current energy
 !  NP   : maximum number of beams in a single beamset at current E (used as a dimension later)
 
-  INTEGER NB
-  DIMENSION NB(MKNBS)
-  REAL PQ,PQF
-  DIMENSION PQ(2,MKNT),PQF(2,MKNT)
-  INTEGER NPUC
-  DIMENSION NPUC(MNPUN)
+  INTEGER, ALLOCATABLE :: NB(:)
+  REAL, ALLOCATABLE :: PQ(:,:), PQF(:,:)
+  INTEGER, ALLOCATABLE :: NPUC(:)
   INTEGER MPU,NT,NP
 
 !  subroutine lattice_sums
@@ -310,8 +290,7 @@
 !  FLMS : output lattice sums F_s(l,m) from lattice_sums
 
   INTEGER NLS
-  COMPLEX FLMS
-  DIMENSION FLMS(MNL,MKLM)
+  COMPLEX, ALLOCATABLE :: FLMS(:,:)
 
 !  subroutine bravais_layer_matrices (and composite_layer_matrices)
 
@@ -337,23 +316,15 @@
 !         unlike TENSOV, these must not be used as pointers.
 
   INTEGER LAY,NLL,NA,NS,NAA
-  COMPLEX ROP,TOP
-  DIMENSION ROP(MKNT,MKNT),TOP(MKNT,MKNT)
-  COMPLEX AMULT,CYLM,FLM
-  DIMENSION AMULT(MKNT),CYLM(MKNT,MLMMAX),FLM(MKLM)
-  COMPLEX XEV,XOD
-  DIMENSION XEV(MLEV,MLEV2),XOD(MLOD,MLOD)
-  COMPLEX YLM,YLME,YLMO
-  DIMENSION YLM(MLMMAX),YLME(MLEV),YLMO(MLOD)
-  COMPLEX XEVST,XODST
-  DIMENSION XEVST(MLEV,MLEV),XODST(MLOD,MLOD)
-  INTEGER IPLE,IPLO
-  DIMENSION IPLE(MLEV),IPLO(MLOD)
-  COMPLEX REPSTO,TRAPSTO,REMSTO,TRAMSTO
-  DIMENSION REPSTO(MNLTYPE,MKNT,MKNT),TRAPSTO(MNLTYPE,MKNT,MKNT)  !Huge but used throughout
-  DIMENSION REMSTO(MNLTYPE,MKNT,MKNT),TRAMSTO(MNLTYPE,MKNT,MKNT)  !Huge but used throughout
-  COMPLEX XEVSTO,XODSTO
-  DIMENSION XEVSTO(MLEV,MLEV,MNBRAV2),XODSTO(MLOD,MLOD,MNBRAV2)
+  COMPLEX, ALLOCATABLE :: ROP(:,:), TOP(:,:)
+  COMPLEX, ALLOCATABLE :: AMULT(:), CYLM(:,:), FLM(:)
+  COMPLEX, ALLOCATABLE :: XEV(:,:), XOD(:,:)
+  COMPLEX, ALLOCATABLE :: YLM(:), YLME(:), YLMO(:)
+  COMPLEX, ALLOCATABLE :: XEVST(:,:), XODST(:,:)
+  INTEGER, ALLOCATABLE :: IPLE(:), IPLO(:)
+  COMPLEX, ALLOCATABLE :: REPSTO(:,:,:), TRAPSTO(:,:,:), REMSTO(:,:,:), &
+      TRAMSTO(:,:,:)
+  COMPLEX, ALLOCATABLE :: XEVSTO(:,:,:), XODSTO(:,:,:)
 
 !  subroutine composite_layer_matrices
 
@@ -392,37 +363,23 @@
 !         method saves a considerable amount of time.
 
   INTEGER NLAY,NLAY2,LMG,NTAU,L2M
-  COMPLEX TSF
-  DIMENSION TSF(MNSUB,MLMAX1)
-  INTEGER LPS,LPSS,NORD
-  DIMENSION LPS(MNSUB),LPSS(MNSUB),NORD(MNSUB)
-  REAL POS,POSS
-  DIMENSION POS(MNSUB,3),POSS(MNSUB,3)
+  COMPLEX, ALLOCATABLE :: TSF(:,:)
+  INTEGER, ALLOCATABLE :: LPS(:), LPSS(:), NORD(:)
+  REAL, ALLOCATABLE :: POS(:,:), POSS(:,:)
   INTEGER LMT
   REAL TV1
-  COMPLEX ROM,TOM
-  DIMENSION ROM(MKNT,MKNT),TOM(MKNT,MKNT)
-  COMPLEX TAU,TAUG,TAUGM
-  DIMENSION TAU(MLMT,MLEV),TAUG(MLMT),TAUGM(MLMT)
-  INTEGER MGH
-  DIMENSION MGH(MNSUB,MNSUB)
-  REAL DRL
-  DIMENSION DRL(MNSUB2,3)
-  INTEGER NUGH,NGEQ
-  DIMENSION NUGH(MNSUB2),NGEQ(MNSUB2)
-  REAL TEST
-  DIMENSION TEST(MNSUB2)
-  COMPLEX GH,RG,TS,TG,VT,TH
-  COMPLEX RG_PERP  ! Added MRiva 22021-09-21. Replaces the last 'row' of RG, which is now 2 instead of 3
-  DIMENSION GH(MLMG,MLMMAX),RG(2,MNSUB,MKNT),TS(MLMN),TG(2*MLM2N)  !make GH, RG allocatable
-  DIMENSION RG_PERP(MKNT)
-  DIMENSION VT(MLM2N),TH(MLMNI,MLMNI)
-  INTEGER IPL
-  DIMENSION IPL(MLMNI)
-  COMPLEX XH,HGHD,RG1,RG2
-  DIMENSION XH(MLEV),HGHD(MN),RG1(MNSUB),RG2(MNSUB)
-  COMPLEX TENSOV
-  DIMENSION TENSOV(2,MLMN,MKNT,MNCOMP)  ! Huge, Tensors
+  COMPLEX, ALLOCATABLE :: ROM(:,:), TOM(:,:)
+  COMPLEX, ALLOCATABLE :: TAU(:,:), TAUG(:), TAUGM(:)
+  INTEGER, ALLOCATABLE :: MGH(:,:)
+  REAL, ALLOCATABLE :: DRL(:,:)
+  INTEGER, ALLOCATABLE :: NUGH(:), NGEQ(:)
+  REAL, ALLOCATABLE :: TEST(:)
+  COMPLEX, ALLOCATABLE :: GH(:,:), RG(:,:,:), TS(:), TG(:), VT(:), TH(:,:)
+  ! Added MRiva 22021-09-21. Replaces the last 'row' of RG, which is now 2 instead of 3
+  COMPLEX, ALLOCATABLE :: RG_PERP(:)
+  INTEGER, ALLOCATABLE :: IPL(:)
+  COMPLEX, ALLOCATABLE :: XH(:), HGHD(:), RG1(:), RG2(:)
+  COMPLEX, ALLOCATABLE :: TENSOV(:,:,:,:)
 
 !  dimensions for layer stacking
 
@@ -449,27 +406,17 @@
 !         impinging on current layer (towards +x), current layer (towards -x),
 !         and impinging downwards, onto next layer (towards +x)
 
-  COMPLEX RAMP,TAPP,RAPM,TAMM,RBPM,TBMM,RBMP,TBPP
-  DIMENSION RAMP(MKNT,MKNT),TAPP(MKNT,MKNT)
-  DIMENSION RAPM(MKNT,MKNT),TAMM(MKNT,MKNT)
-  DIMENSION RBMP(MKNT,MKNT),TBPP(MKNT,MKNT)
-  DIMENSION RBPM(MKNT,MKNT),TBMM(MKNT,MKNT)
-  COMPLEX S1,S2,S3,S4
-  DIMENSION S1(MKNT,MKNT),S2(MKNT,MKNT),S3(MKNT,MKNT),S4(MKNT,MKNT)
-  COMPLEX PP, XS
-  DIMENSION PP(MKNT, 2), XS(MKNT)  ! MRiva: 2021-09-15. Swap dimensions of PP to improve looping
-  INTEGER JNT, PIVOT
-  DIMENSION JNT(MKNT), PIVOT(MKNT)
+  COMPLEX, ALLOCATABLE :: RAMP(:,:), TAPP(:,:), RAPM(:,:), TAMM(:,:), &
+      RBPM(:,:), TBMM(:,:), RBMP(:,:), TBPP(:,:)
+  COMPLEX, ALLOCATABLE :: S1(:,:), S2(:,:), S3(:,:), S4(:,:)
+  COMPLEX, ALLOCATABLE :: PP(:,:), XS(:)
+  INTEGER, ALLOCATABLE :: JNT(:), PIVOT(:)
   INTEGER BEAMIN  ! Added 2021-08-27 Michele Riva. Index of current beam in beam set. Used in ADREF2T.
   INTEGER ANY_TENS  ! Added 2021-08-30 Michele Riva. Used as flag to decide whether tensor output is required.
-  COMPLEX REBELO,REABOV
-  DIMENSION REBELO(MKNT,MKNT),REABOV(MKNT,MKNT)
-  COMPLEX EFSCAM,EFSCAP
-  DIMENSION EFSCAM(MKNT,MKNT,MNSTACK),EFSCAP(MKNT,MKNT,MNSTACK)
-  COMPLEX WK
-  DIMENSION WK(MKNT, 3)  ! 2021-08-30 Michele Riva: Swap dimensions to run loops on first index
-  COMPLEX XI,APLUS,AMINUS,ADOWN
-  DIMENSION XI(MKNT),APLUS(MKNT),AMINUS(MKNT),ADOWN(MKNT)
+  COMPLEX, ALLOCATABLE :: REBELO(:,:), REABOV(:,:)
+  COMPLEX, ALLOCATABLE :: EFSCAM(:,:,:), EFSCAP(:,:,:)
+  COMPLEX, ALLOCATABLE :: WK(:,:)
+  COMPLEX, ALLOCATABLE :: XI(:), APLUS(:), AMINUS(:), ADOWN(:)
 
 !  full dyn. output: intensities and outgoing amplitudes
 
@@ -478,10 +425,8 @@
 !  XIST : storage array for outgoing amplitudes, Tensor LEED
 !         beams only
 
-  REAL AT,ATP
-  DIMENSION AT(MKNT),ATP(MNPUN)
-  COMPLEX XIST
-  DIMENSION XIST(MNT0)
+  REAL, ALLOCATABLE :: AT(:), ATP(:)
+  COMPLEX, ALLOCATABLE :: XIST(:)
 
 !  Tensor component production, and output
 
@@ -489,10 +434,8 @@
 !  ALM   : "final incident spherical wave amplitudes (Bravais layer atom)"
 !  AEV,AOD: working space of bravais_layer_amplitudes (even and odd lm-components of ALM)
 
-  COMPLEX A0LM,ALM
-  DIMENSION A0LM(MLMMAX),ALM(MLMMAX)
-  COMPLEX AEV,AOD
-  DIMENSION AEV(MLEV),AOD(MLOD)
+  COMPLEX, ALLOCATABLE :: A0LM(:), ALM(:)
+  COMPLEX, ALLOCATABLE :: AEV(:), AOD(:)
 
 !test
 !  for outmat:
@@ -510,28 +453,6 @@
 
   EMACH = memach
 
-!  set integers required for variable dimensions throughout code
-!  (cf. PARAM)
-
-  NL   = MNL
-
-  KNBS = MKNBS
-  KNT  = MKNT
-  NPSI = MNPSI
-
-  NPUN = MNPUN
-  NT0  = MNT0
-
-  NEL  = MNEL
-  LMAX1= MLMAX1
-
-  NSITE= MNSITE
-  NLTYPE=MNLTYPE
-  NNSUB= MNSUB
-  NSTACK=MNSTACK
-
-  NBRAV= MNBRAV
-
 !*************************************************************
 ! read information required for entire calculation
 !*************************************************************
@@ -545,13 +466,18 @@
 
 !  copy the result into the variables used by the remaining routines
 
+  KNBS = SIZE(BMSET%set_size)
+  KNT = SIZE(BMSET%momentum, 2)
+  NPSI = SIZE(PHASE%energy)
+  NEL = SIZE(PHASE%value, 2)
+  NPUN = SIZE(BMSET%output)
+  NT0 = NPUN
+  NL = LAT%repetitions(1)*LAT%repetitions(2)
+
   TVA = LAT%substrate_area
   TVB = LAT%superlattice_area
-  NPUN = SIZE(BMSET%output)
-  NPSI = SIZE(PHASE%energy)
 
   LMAX = CTRL%lmax
-  L1 = LMAX+1
 
   ASE = POT%surface_distance
   VPIS = POT%vpi_substrate
@@ -564,6 +490,7 @@
 !  sublattice_equivalences compares substrate lattice and superlattice
 !  for the benefit of lattice_sums
 
+  ALLOCATE (V(NL,2), VL(NL,2), JJS(NL,LAT%symmetry_degree))
   CALL sublattice_equivalences(LAT,NL,V,VL,JJS)
 
 !  subroutine read_geometry reads structural information for the reference
@@ -574,6 +501,99 @@
   CALL check_geometry_sizes()
 
   TSLAB = GEOM%bulk_slab
+
+!*************************************************************
+! variable dimensions and arrays
+!*************************************************************
+
+  NSITE = SIZE(GEOM%sites%concentration, 1)
+  NLTYPE = SIZE(GEOM%layer_types)
+  NSTACK = SIZE(GEOM%stack)
+  NNSUB = GEOM%max_subplanes
+  NBRAV = GEOM%n_bravais
+  NCOMP = GEOM%n_composite
+
+  L1 = LMAX+1
+  LMAX1 = LMAX+1
+  L2M = 2*LMAX+1
+  LMMAX=(LMAX+1)**2
+  KLM=(2*LMAX+1)*(2*LMAX+2)/2
+  LEV=(LMAX+1)*(LMAX+2)/2
+  LOD=LMMAX-LEV
+  LEV2=2*LEV
+  NCAA=composite_layer_coefficient_count(LMAX)
+  NLM=matrix_coefficient_count(LMAX)
+  NFAC = 4*LMAX+3
+  NN3=LMAX+1
+  NN2=LMAX+1
+  NN1=NN2+NN3-1
+
+  NCSUB = MERGE(NNSUB, 0, NCOMP > 0)
+  NSUB2MAX = NCSUB*(NCSUB-1)/2
+  LMNMAX = NCSUB*LMMAX
+
+!  setup and atomic t-matrices
+
+  ALLOCATE (OUTNO(NSTACK,NNSUB))
+  ALLOCATE (CAA(NCAA), CLM(NLM), FAC(NFAC))
+  ALLOCATE (LX(LMMAX), LXI(LMMAX), LT(LMMAX), LXM(LMMAX))
+  ALLOCATE (PPP(NN1,NN2,NN3), TMAT(NSITE,LMAX1))
+  ALLOCATE (AF(LMAX1), CAF(LMAX1), PHS(LMAX1), DEL(LMAX1))
+  ALLOCATE (CTAB(NN3), SUM(NN2), BJ(NN1))
+
+!  beams
+
+  ALLOCATE (PSQ(2,NT0), AK2M(NT0), AK3M(NT0))
+  ALLOCATE (NB(KNBS), PQ(2,KNT), PQF(2,KNT), NPUC(NPUN))
+  ALLOCATE (AT(KNT), ATP(NPUN), XIST(NT0))
+
+!  layer diffraction matrices
+
+  ALLOCATE (FLMS(NL,KLM), FLM(KLM))
+  ALLOCATE (ROP(KNT,KNT), TOP(KNT,KNT), ROM(KNT,KNT), TOM(KNT,KNT))
+  ALLOCATE (AMULT(KNT), CYLM(KNT,LMMAX))
+  ALLOCATE (XEV(LEV,LEV2), XOD(LOD,LOD), XEVST(LEV,LEV), XODST(LOD,LOD))
+  ALLOCATE (YLM(LMMAX), YLME(LEV), YLMO(LOD), IPLE(LEV), IPLO(LOD))
+  ALLOCATE (REPSTO(NLTYPE,KNT,KNT), TRAPSTO(NLTYPE,KNT,KNT))
+  ALLOCATE (REMSTO(NLTYPE,KNT,KNT), TRAMSTO(NLTYPE,KNT,KNT))
+  ALLOCATE (XEVSTO(LEV,LEV,NBRAV), XODSTO(LOD,LOD,NBRAV))
+
+!  composite layers
+
+  ALLOCATE (TSF(NCSUB,LMAX1), LPS(NCSUB), LPSS(NCSUB), NORD(NCSUB))
+  ALLOCATE (POS(NCSUB,3), POSS(NCSUB,3), MGH(NCSUB,NCSUB))
+  ALLOCATE (DRL(NSUB2MAX,3), NUGH(NSUB2MAX), NGEQ(NSUB2MAX))
+  ALLOCATE (TEST(NSUB2MAX), GH(2*NSUB2MAX*LMMAX,LMMAX))
+  ALLOCATE (TAU(LMNMAX,LEV), TAUG(LMNMAX), TAUGM(LMNMAX))
+  ALLOCATE (RG(2,NCSUB,KNT), RG_PERP(KNT), RG1(NCSUB), RG2(NCSUB))
+  ALLOCATE (TS(LMNMAX), TG(4*LMNMAX), VT(2*LMNMAX))
+  ALLOCATE (TH(LMNMAX,LMNMAX), IPL(LMNMAX), XH(LEV), HGHD(L2M))
+  ALLOCATE (TENSOV(2,LMNMAX,KNT,NCOMP))
+
+!  layer stacking and top layer
+
+  ALLOCATE (RAMP(KNT,KNT), TAPP(KNT,KNT), RAPM(KNT,KNT), TAMM(KNT,KNT))
+  ALLOCATE (RBMP(KNT,KNT), TBPP(KNT,KNT), RBPM(KNT,KNT), TBMM(KNT,KNT))
+  ALLOCATE (S1(KNT,KNT), S2(KNT,KNT), S3(KNT,KNT), S4(KNT,KNT))
+  ALLOCATE (PP(KNT,2), XS(KNT), JNT(KNT), PIVOT(KNT))
+  ALLOCATE (REBELO(KNT,KNT), REABOV(KNT,KNT))
+  ALLOCATE (EFSCAM(KNT,KNT,NSTACK), EFSCAP(KNT,KNT,NSTACK))
+  ALLOCATE (WK(KNT,3), XI(KNT), APLUS(KNT), AMINUS(KNT), ADOWN(KNT))
+
+!  tensor components
+
+  ALLOCATE (A0LM(LMMAX), ALM(LMMAX), AEV(LEV), AOD(LOD))
+
+!  The only arrays read before they are set:
+!  PQ: bravais_layer_matrices and composite_layer_matrices read the first
+!      beam of a beam set, also of a set without beams at the end of PQ
+!  XI: top_layer_amplitudes sets it only if the incident beam is the first
+!      of PQ; beam_intensities and output_beam_amplitudes read it
+!  HGHD: spherical_hankel leaves it unchanged for a vanishing argument
+
+  PQ = 0.
+  XI = 0.
+  HGHD = 0.
 
 !  ANY_TENS = 1 if a tensor is requested for any layer (2021-08-26
 !  Michele Riva). It decides whether top_layer_amplitudes recomputes the amplitudes
@@ -633,39 +653,22 @@
 
   AIDENT = 0.0001
 
-!  counters, variable array dimensions etc.
-
-  LMMAX=(LMAX+1)**2
-  KLM=(2*LMAX+1)*(2*LMAX+2)/2
-  LEV=(LMAX+1)*(LMAX+2)/2
-  LOD=LMMAX-LEV
-  LEV2=2*LEV
-
 !  compute CLEBSCH-GORDON COEFFICIENTS FOR COMPOSITE LAYER, CAA
 
-  NCAA=composite_layer_coefficient_count(LMAX)
-  CALL composite_layer_coefficients(LMAX,CAA(1:NCAA))
+  CALL composite_layer_coefficients(LMAX,CAA)
 
 !  compute CLEBSCH-GORDON COEFFICIENTS FOR MATRICES X AND TAU, CLM
 
-  NLM=matrix_coefficient_count(LMAX)
-  NFAC = MNFAC
-  CALL matrix_coefficients(LMAX,CLM(1:NLM),FAC(1:NFAC))
+  CALL matrix_coefficients(LMAX,CLM,FAC)
 
 !  compute PERMUTATIONS OF (L,M)-SEQUENCE LX,LXI,LT,LXM
 
-  CALL lm_permutations(LMAX,LX(1:LMMAX),LXI(1:LMMAX), &
-      LT(1:LMMAX),LXM(1:LMMAX))
+  CALL lm_permutations(LMAX,LX,LXI,LT,LXM)
 
 !  compute CLEBSCH-GORDON COEFFICIENTS FOR COMPUTATION OF TEMPERATURE-
 !  DEPENDENT PHASE SHIFTS, CPPP
 
-  NN3=LMAX+1
-  NN2=LMAX+1
-  NN1=NN2+NN3-1
-
-
-  CALL legendre_product_integrals(NN1,NN2,NN3,PPP,FAC(1:NFAC))
+  CALL legendre_product_integrals(NN1,NN2,NN3,PPP,FAC)
 
 !*************************************************************
 !  Loop over energies - calculate from initial to final energy
@@ -811,8 +814,8 @@
 
 !  initialize working matrices
 
-            DO J = 1,MKNT
-              DO I = 1,MKNT
+            DO J = 1,KNT
+              DO I = 1,KNT
                 ROP(I,J) = 0.
                 TOP(I,J) = 0.
                 ROM(I,J) = 0.
@@ -822,8 +825,8 @@
 
 !  initialize storage
 
-            DO J = 1,MKNT
-              DO I = 1,MKNT
+            DO J = 1,KNT
+              DO I = 1,KNT
                 REPSTO(ILTYPE,I,J)  = 0.
                 TRAPSTO(ILTYPE,I,J) = 0.
                 REMSTO(ILTYPE,I,J)  = 0.
@@ -892,8 +895,8 @@
 !          write(6,*) "Diffraction matrices of layer type ",ILTYPE
 !          call OUTMAT(ROP,TOP,ROP,TOP,NOUT,NT)
 
-          DO J = 1,MKNT
-            DO I = 1,MKNT
+          DO J = 1,KNT
+            DO I = 1,KNT
               REPSTO(ILTYPE,I,J)  = ROP(I,J)
               TRAPSTO(ILTYPE,I,J) = TOP(I,J)
               REMSTO(ILTYPE,I,J)  = ROP(I,J)
@@ -904,7 +907,7 @@
 !  store X-matrix separately
 
           IF ((NL.eq.1).or.(LAY.eq.1)) THEN
-            CALL copy_x_matrices(MLEV,MLOD,XEVST,XODST, &
+            CALL copy_x_matrices(LEV,LOD,XEVST,XODST, &
         XEVSTO(:,:,LAYER%bravais_index), &
         XODSTO(:,:,LAYER%bravais_index))
           END IF
@@ -915,8 +918,6 @@
 !  set some default quantities
 
           NLAY = LAYER%n_subplanes
-          L2M  = MN
-
 !  array sizes and sublattice characterisation
 
           CALL set_up_composite_layer(LAYER%site_type, &
@@ -979,8 +980,8 @@
 !          write(6,*) "Diffraction matrices of layer type ",ILTYPE
 !          call OUTMAT(ROP,TOP,ROM,TOM,NOUT,NT)
 
-          DO J = 1,MKNT
-            DO I = 1,MKNT
+          DO J = 1,KNT
+            DO I = 1,KNT
               REPSTO(ILTYPE,I,J)  = ROP(I,J)
               TRAPSTO(ILTYPE,I,J) = TOP(I,J)
               REMSTO(ILTYPE,I,J)  = ROM(I,J)
@@ -1015,10 +1016,10 @@
 !  combine_bulk_layers is necessary before!)
 
         CALL load_layer_matrices(GEOM%bulk_top_layer, &
-          MNLTYPE, MKNT, REPSTO, TRAPSTO, &
+          NLTYPE, KNT, REPSTO, TRAPSTO, &
           REMSTO, TRAMSTO, RAMP, TAPP, RAPM, TAMM)
         CALL load_layer_matrices(GEOM%bulk_bottom_layer, &
-          MNLTYPE, MKNT, REPSTO, TRAPSTO, &
+          NLTYPE, KNT, REPSTO, TRAPSTO, &
           REMSTO, TRAMSTO, RBMP, TBPP, RBPM, TBMM)
 
         CALL combine_bulk_layers(RAMP, TAPP, RAPM, TAMM, RBMP, TBPP, &
@@ -1029,16 +1030,16 @@
           S1, S2, S3, S4, RAPM, TAMM, &  ! All used as working spaces only!
           PP, JNT, PQ, GEOM%bulk_unit_vector, EPT, CTRL)
 
-        DO JBEAM = 1,MKNT,1
-          DO IBEAM = 1,MKNT,1
+        DO JBEAM = 1,KNT,1
+          DO IBEAM = 1,KNT,1
             REABOV(IBEAM,JBEAM) = RAMP(IBEAM,JBEAM)
           ENDDO
         ENDDO
 
       ELSE
 
-        DO JBEAM = 1,MKNT,1
-          DO IBEAM = 1,MKNT,1
+        DO JBEAM = 1,KNT,1
+          DO IBEAM = 1,KNT,1
             REABOV(IBEAM,JBEAM) = CMPLX(0.,0.)
           ENDDO
         ENDDO
@@ -1055,8 +1056,8 @@
 
       DO ISTACK = NSTACK,2,-1
 
-        CALL load_layer_matrices(GEOM%stack(ISTACK)%layer_type, MNLTYPE, &
-          MKNT, REPSTO, TRAPSTO, REMSTO, TRAMSTO, RAMP, TAPP, RAPM, TAMM)
+        CALL load_layer_matrices(GEOM%stack(ISTACK)%layer_type, NLTYPE, &
+          KNT, REPSTO, TRAPSTO, REMSTO, TRAMSTO, RAMP, TAPP, RAPM, TAMM)
         REBELO = REABOV
 
         CALL stack_layer(RAMP, TAPP, RAPM, TAMM, REBELO, REABOV, &  ! << optimize? TODO
@@ -1073,7 +1074,7 @@
 !  add top layer and compute outgoing amplitudes XI
 !*************************************************************
 
-      CALL load_layer_matrices(GEOM%stack(1)%layer_type, MNLTYPE, MKNT, &
+      CALL load_layer_matrices(GEOM%stack(1)%layer_type, NLTYPE, KNT, &
         REPSTO, TRAPSTO, REMSTO, TRAMSTO, RAMP, TAPP, RAPM, TAMM)
 
 !     2021-08-26 Michele Riva: Compute the propagators for beams between
@@ -1170,7 +1171,7 @@
 !  (if any tensor is output, also for layers without tensor output: a
 !  tensor layer below them needs ADOWN)
 
-      CALL propagate_to_layer(ISTACK,ANY_TENS,NT,MKNT, &
+      CALL propagate_to_layer(ISTACK,ANY_TENS,NT,KNT, &
         EFSCAM(:,:,ISTACK),EFSCAP(:,:,ISTACK),APLUS,AMINUS,ADOWN)
 
 !  produce ALM and output if desired
@@ -1183,7 +1184,7 @@
 
           ISUB = 1
 
-          CALL copy_x_matrices(MLEV,MLOD, &
+          CALL copy_x_matrices(LEV,LOD, &
         XEVSTO(:,:,LAYER%bravais_index), &
         XODSTO(:,:,LAYER%bravais_index),XEVST,XODST)
 
