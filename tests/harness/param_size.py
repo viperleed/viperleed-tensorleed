@@ -1,19 +1,12 @@
 """Array sizes of a ref-calc run (the PARAM values) derived from its input.
 
 The legacy ref-calc takes its array sizes from a PARAM file compiled into
-the executable. Each size is one of three kinds (SIZES, the column 'kind'):
-  strict:   READIN/READGEO (lib/lib.tleed.f) stop unless the value equals
-            the count in the input;
-  bound:    the value only needs to be at least the count in the input;
-  explicit: the value cannot be derived from a legacy FIN (IDEG, NL1/NL2,
-            NPUN, NPSI); it is taken from the run's PARAM. The TL >= 3.0.0
-            FIN holds them in records of their own, and the ref-calc
-            reader stops unless they equal the PARAM values.
-derive_sizes reads the stdin input of ref-calc ("FIN", which also holds the
-phase shifts) with the explicit values and returns every size, bounds at
-their minimum. param_text writes a PARAM file as viperleed's writePARAM
-does (viperleed 0.14.2, calc/files/iorefcalc.py:234-336), including the
-derived quantities of its section 4.
+the executable; the refactored one takes them from FIN. derive_sizes reads
+the stdin input of ref-calc ("FIN", which also holds the phase shifts) as
+the legacy READIN/READGEO do, and returns every size the legacy PARAM holds.
+IDEG, NL1/NL2, NPUN and NPSI cannot be derived from a legacy FIN
+(EXPLICIT): they are taken from the run's PARAM. The TL >= 3.0.0 FIN holds
+them in records of their own.
 """
 
 __authors__ = (
@@ -26,52 +19,16 @@ __license__ = 'GPLv3+'
 import math
 import re
 from pathlib import Path
-from typing import NamedTuple
 
 from .fin_convert import Records, converted_values, int_field, strip_fin
 
-STRICT, BOUND, EXPLICIT = "strict", "bound", "explicit"
-
-
-class Size(NamedTuple):
-    """One PARAM value: its name, kind and how it follows from the input."""
-    name: str
-    kind: str
-    source: str
-
-
-SIZES = (
-    Size("MIDEG", EXPLICIT, "PARAM: degree of the symmetry used in SLIND/FMAT; "
-                            "not in a legacy FIN"),
-    Size("MNL1", EXPLICIT, "PARAM: superlattice repetitions along a1; not in FIN"),
-    Size("MNL2", EXPLICIT, "PARAM: superlattice repetitions along a2; not in FIN"),
-    Size("MKNBS", STRICT, "FIN beam list: number of beam sets; READIN stops unless "
-                          "it equals MNL1*MNL2, so MNL1*MNL2 sets are read"),
-    Size("MKNT", STRICT, "FIN beam list: sum of the beam counts of the sets; "
-                         "READIN stops unless equal"),
-    Size("MNPUN", EXPLICIT, "PARAM: number of output beams (MNT0 = MNPUN); FIN "
-                            "lists them without a count"),
-    Size("MNPSI", EXPLICIT, "PARAM: number of phase-shift energies; FIN gives "
-                            "no count"),
-    Size("MNEL", STRICT, "FIN phase-shift block: NEL on its first line; READIN "
-                         "stops unless equal"),
-    Size("MLMAX", STRICT, "FIN: LMAX line; READIN stops unless LMAX = MLMAX"),
-    Size("MNLMO", BOUND, "FIN: NCA(LMAX), the size of CAA used (refcalc.f90 DATA "
-                         "NCA); no check"),
-    Size("MNLM", BOUND, "FIN: NLMS(LMAX), the size of CLM used (refcalc.f90 DATA "
-                        "NLMS); no check"),
-    Size("MNSITE", STRICT, "FIN geometry: NSITE; READGEO stops unless equal"),
-    Size("MNLTYPE", STRICT, "FIN geometry: NLTYPE; READGEO stops unless equal"),
-    Size("MNBRAV", STRICT, "FIN geometry: layer types with one subplane; READGEO "
-                           "stops unless equal"),
-    Size("MNSUB", BOUND, "FIN geometry: largest number of subplanes of a layer "
-                         "type; READGEO stops only if a layer type has more"),
-    Size("MNSTACK", STRICT, "FIN geometry: NSTACK; READGEO stops unless equal"),
-)
-KIND = {s.name: s.kind for s in SIZES}
+# The PARAM values a legacy FIN does not give: the degree of the symmetry used
+# in SLIND/FMAT, the superlattice repetitions along a1 and a2, and the numbers
+# of output beams and of phase-shift energies
+EXPLICIT = ("MIDEG", "MNL1", "MNL2", "MNPUN", "MNPSI")
 
 # Sizes of CAA (NCA) and CLM (NLMS) for LMAX = 1..18, as in viperleed's
-# writePARAM (iorefcalc.py:247-250); refcalc.f90's DATA NLMS has 0 for LMAX = 1.
+# writePARAM (iorefcalc.py:247-250); the legacy DATA NLMS has 0 for LMAX = 1.
 MNLMO_BY_LMAX = (1, 70, 264, 759, 1820, 3836, 7344, 13053, 21868, 34914, 53560,
                  79443, 114492, 160952, 221408, 298809, 396492, 518206)
 MNLM_BY_LMAX = (1, 76, 284, 809, 1925, 4032, 7680, 13593, 22693, 36124, 55276,
@@ -87,21 +44,21 @@ def read_param(path):
 
 
 def explicit_values(param):
-    """The explicit values of a {name: value} PARAM dict."""
-    return {s.name: param[s.name] for s in SIZES if s.kind == EXPLICIT}
+    """The EXPLICIT values of a {name: value} PARAM dict."""
+    return {name: param[name] for name in EXPLICIT}
 
 
 def derive_sizes(fin_text, explicit):
-    """{name: value} for every Size, from a FIN and the explicit values.
+    """{name: value} of every PARAM size, from a FIN and the explicit values.
 
     The FIN is read in the order and with the record layout of READIN and
     READGEO; explicit ({name: value} of the EXPLICIT sizes) supplies the
     record counts the FIN does not give (beam sets, output beams, phase-shift
     energies). With explicit=None the FIN is a converted one (TL >= 3.0.0
-    layout, see fin_convert.py) and holds these values itself. Bounds are at
-    their minimum. ValueError if the FIN does not have the layout expected,
-    or for LMAX < 2, where no size is correct (ref-calc writes past CAA at
-    LMAX = 1).
+    layout, see fin_convert.py) and holds these values itself. MNSUB, MNLMO
+    and MNLM, which the legacy PARAM may set larger, are at their minimum.
+    ValueError if the FIN does not have the layout expected, or for LMAX < 2,
+    where no size is correct (ref-calc writes past CAA at LMAX = 1).
     """
     if explicit is None:
         explicit = converted_values(fin_text)
@@ -169,74 +126,3 @@ def derive_sizes(fin_text, explicit):
         if int_field(rec.next(), 3) == 1:  # TENS: one file name per subplane
             rec.skip(nsub[ltype - 1])
     return sizes
-
-
-def param_text(sizes):
-    """PARAM file text for sizes ({name: value} of all SIZES), as writePARAM writes it.
-
-    Layout and the section-4 formulas follow viperleed's writePARAM
-    (iorefcalc.py:253-336): MNBRAV2 is 1 without Bravais layers, and the
-    composite-layer sizes (MNCOMP ... MLMNI) are 1 if MNSUB is 1.
-    """
-    s = sizes
-    composite = s["MNSUB"] > 1
-
-    def comp(formula):
-        return formula if composite else "1 "
-
-    return (
-        "C  Dimension statements for Tensor LEED reference calculation, \n"
-        "C  version v1.2\n\n"
-        "C  1. lattice symmetry\n\n"
-        f"      PARAMETER (MIDEG={s['MIDEG']},MNL1={s['MNL1']},MNL2={s['MNL2']})\n"
-        "      PARAMETER (MNL = MNL1*MNL2)\n"
-        "\nC  2. General calculational quantities\n\n"
-        f"      PARAMETER (MKNBS = {s['MKNBS']})\n"
-        f"      PARAMETER (MKNT =  {s['MKNT']})\n"
-        f"      PARAMETER (MNPUN = {s['MNPUN']}, MNT0 = {s['MNPUN']})\n"
-        f"      PARAMETER (MNPSI = {s['MNPSI']}, MNEL = {s['MNEL']})\n"
-        f"      PARAMETER (MLMAX = {s['MLMAX']})\n"
-        f"      PARAMETER (MNLMO = {s['MNLMO']}, MNLM = {s['MNLM']})\n"
-        "\nC  3. Parameters for (3D) geometry within (2D) unit mesh\n\n"
-        f"      PARAMETER (MNSITE  = {s['MNSITE']})\n"
-        f"      PARAMETER (MNLTYPE = {s['MNLTYPE']})\n"
-        f"      PARAMETER (MNBRAV  = {s['MNBRAV']})\n"
-        f"      PARAMETER (MNSUB   = {s['MNSUB']})\n"
-        f"      PARAMETER (MNSTACK = {s['MNSTACK']})\n"
-        "\nC  4. some derived quantities that must be treated explicitly "
-        "(dummy dimensions for\n"
-        "C     special cases necessary\n\n"
-        "      PARAMETER (MLMAX1=MLMAX+1)\n"
-        "      PARAMETER (MLMMAX = MLMAX1*MLMAX1)\n\n"
-        f"      PARAMETER (MNBRAV2 = {'MNBRAV' if s['MNBRAV'] > 0 else '1'})\n\n"
-        f"      PARAMETER (MNCOMP= {comp('MNLTYPE-MNBRAV')})\n"
-        f"      PARAMETER (MLMT  = {comp('MNSUB*MLMMAX')})\n"
-        f"      PARAMETER (MNSUB2= {comp('MNSUB * (MNSUB-1)/2')})\n"
-        f"      PARAMETER (MLMG  = {comp('MNSUB2*MLMMAX*2')})\n"
-        f"      PARAMETER (MLMN  = {comp('MNSUB * MLMMAX')})\n"
-        f"      PARAMETER (MLM2N = {comp('2*MLMN')})\n"
-        f"      PARAMETER (MLMNI = {comp('MNSUB*MLMMAX')})\n"
-    )
-
-
-def size_mismatches(derived, param):
-    """Messages for each strict size not equal to, and bound size above, its PARAM value."""
-    problems = []
-    for s in SIZES:
-        if s.kind == STRICT and derived[s.name] != param[s.name]:
-            problems.append(f"{s.name}: PARAM {param[s.name]}, input {derived[s.name]}")
-        elif s.kind == BOUND and derived[s.name] > param[s.name]:
-            problems.append(f"{s.name}: PARAM {param[s.name]} < input {derived[s.name]}")
-    return problems
-
-
-def oversized(derived, param):
-    """{name: (PARAM value, derived value)} of the bound sizes PARAM sets above the minimum."""
-    return {s.name: (param[s.name], derived[s.name]) for s in SIZES
-            if s.kind == BOUND and param[s.name] > derived[s.name]}
-
-
-def run_sizes(run):
-    """(PARAM values, derived values) of a ref-calc case run."""
-    param = read_param(run.param)
-    return param, derive_sizes(Path(run.stdin).read_text(), explicit_values(param))

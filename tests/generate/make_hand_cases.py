@@ -90,6 +90,21 @@ stays the same and only the input form differs:
   incidence its two plane-wave propagators differ, so a mix-up of them
   changes the outputs. The phase shifts are extrapolated below the first
   tabulated energy. The outputs are its own.
+- cu111_input_limits: cu111 at the limits of what ref-calc accepts.
+  E050_L02_acute_npsi2 is E050_L05 with LMAX = 2, IDEG = 6, phase shifts at two
+  energies only (NPSI = 2, ACUTE_PHASE_ENERGIES, which bracket the energy
+  inside the crystal) and the last beam of the list among the output beams.
+  IDEG = 6 needs lattice vectors at 60 degrees, so ARA2 and ARB2 become the
+  sum of the two vectors of the source (the same lattice) and the beam
+  indices (h, k) become (h, h + k): the beams and their order stay.
+  E140_L18_top is E140_L07 with LMAX = 18, the highest one ref-calc is run
+  with, and tensor output for the top layer only (the files grow with LMAX).
+  At 50 eV the high l amplify rounding: other compiler flags or another BLAS
+  library would change the outputs beyond the tolerances.
+- ir100_2x1_o_incident_second: run E050_L06 of ir100_2x1_o with the first two
+  beams of the first beam set exchanged, so that the incident beam is not the
+  first of its set; the output beam numbers follow. Run with a poisoned heap,
+  as the amplitudes of the other beams must be zeroed explicitly.
 - ag100_rfactor_hand: the pendry run of ag100_rfactor, edited in WEXPEL.
   pseudo_exp sets EOT = 1, so rfactor reads the experiment with READT as a
   pseudo-experiment in the layout of a theory spectrum: one geometry of the
@@ -169,6 +184,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from harness.param_size import MNLM_BY_LMAX, MNLMO_BY_LMAX
+
 from .case_files import set_first_line_title, set_namelist_value, set_wexpel_title, write_case
 
 CASES_DIR = Path(__file__).parents[1] / "cases"
@@ -225,6 +242,9 @@ N_BEAMS = (25, 30)
 # ir100_2x1_o_thick_oblique: THETA, FI (degrees) of the incident beam, as
 # in ag100_oblique
 OBLIQUE_INCIDENCE = (12.0, 33.0)
+# cu111_input_limits/E050_L02_acute_npsi2: the two phase-shift energies
+# (Hartree, as written in the FIN) kept
+ACUTE_PHASE_ENERGIES = (" 2.0947", " 2.3152")
 # ag100_bulk2_one_beam: THETA, FI (degrees) of the incident beam; EI, EF, DE
 # (eV; two energies, 3 and 4 eV); TST, high enough to leave one beam
 ONE_BEAM_INCIDENCE = (2.0, 20.0)
@@ -503,6 +523,108 @@ def ag100_bulk2_one_beam():
             "runs": [run], "inputs": inputs}
 
 
+def acute_cell(fin):
+    """A ref-calc FIN of a (1x1) hexagonal cell with a, b at 120 degrees,
+    rewritten for the cell a, a + b at 60 degrees: the beam indices (h, k)
+    become (h, h + k), so the beams and their order stay the same."""
+    lines = fin.split("\n")
+    vectors = {l[30:].strip(): [float(l[:9]), float(l[9:18])]
+               for l in lines if l[30:].strip() in ("ARA1", "ARA2", "ARB1", "ARB2")}
+    for i, line in enumerate(lines):
+        name = line[30:].strip()
+        if name in ("ARA2", "ARB2"):
+            total = [x + y for x, y in zip(vectors[name[:3] + "1"], vectors[name])]
+            lines[i] = "".join(f"{x:9.4f}" for x in total) + line[18:]
+        elif " E = " in line:
+            h, k = float(line[:10]), float(line[10:20])
+            lines[i] = f"{h:10.5f}{h + k:10.5f}" + line[20:]
+    return "\n".join(lines)
+
+
+def add_output_beam(fin, beam):
+    """Append `beam` to the one-line NPUN record of a ref-calc FIN."""
+    lines = fin.split("\n")
+    i = next(i for i, l in enumerate(lines) if l.rstrip().endswith("THETA FI"))
+    lines[i - 1] = lines[i - 1].rstrip() + f"{beam:5d}"
+    return "\n".join(lines)
+
+
+def keep_phase_shift_energies(fin, energies):
+    """Keep only the records of `energies` (text of the energy line) in the
+    PSFORMAT 1 phase-shift block of a ref-calc FIN with LMAX < 10, where each
+    element takes two lines per energy."""
+    lines = fin.split("\n")
+    head = next(i for i, l in enumerate(lines) if l.split()[1:2] == ["PSFORMAT"]) + 2
+    per_energy = 1 + 2 * int(lines[head][:3])
+    end = next(i for i in range(head, len(lines)) if lines[i].startswith("---"))
+    kept = []
+    for energy in energies:
+        start = lines.index(energy, head + 1, end)
+        kept += lines[start:start + per_energy]
+    lines[head + 1:end] = kept
+    return "\n".join(lines)
+
+
+def swap_first_two_beams(fin):
+    """Exchange the first two beams of the first beam set of a ref-calc FIN
+    and renumber the output beams accordingly (one-line NPUN record)."""
+    lines = fin.split("\n")
+    first = next(i for i, l in enumerate(lines) if " E = " in l)
+    lines[first:first + 2] = lines[first + 1], lines[first]
+    i = next(i for i, l in enumerate(lines) if l.rstrip().endswith("THETA FI")) - 1
+    numbers = [int(lines[i][k:k + 5]) for k in range(0, len(lines[i].rstrip()), 5)]
+    lines[i] = "".join(f"{b:5d}" for b in sorted({1: 2, 2: 1}.get(b, b) for b in numbers))
+    return "\n".join(lines)
+
+
+def cu111_input_limits():
+    """Spec of cu111_input_limits: cu111 at the limits of the accepted input."""
+    case, source = "cu111_input_limits", "cu111"
+    (low_run, high_run), sources = _source_runs("refcalc", source,
+                                                ["E050_L05", "E140_L07"])
+    low_fin, high_fin = (set_first_line_title(sources[run["stdin"]], f"tl-test {case}")
+                         for run in (low_run, high_run))
+    inputs, runs = {}, []
+
+    def add(source_run, name, fin, lmax, extra, **flags):
+        nlmo, nlm = MNLMO_BY_LMAX[lmax - 1], MNLM_BY_LMAX[lmax - 1]
+        text = sources[source_run["param"]]
+        for key, value in {"MLMAX": lmax, "MNLMO": nlmo, "MNLM": nlm, **extra}.items():
+            text = set_param(text, key, value)
+        inputs[f"inputs/FIN_{name}"] = set_fin_line(fin, "LMAX", f"{lmax:3d}")
+        inputs[f"inputs/PARAM_{name}"] = text
+        runs.append({**source_run, "name": name, "stdin": f"inputs/FIN_{name}",
+                     "param": f"inputs/PARAM_{name}", **flags})
+
+    n_beams = int(low_fin.split("\n")[7])
+    acute = add_output_beam(acute_cell(low_fin), n_beams)
+    add(low_run, "E050_L02_acute_npsi2",
+        keep_phase_shift_energies(acute, ACUTE_PHASE_ENERGIES), 2,
+        {"MIDEG": 6, "MNPSI": len(ACUTE_PHASE_ENERGIES),
+         "MNPUN": 6, "MNT0": 6})
+    add(high_run, "E140_L18_top", keep_tensors_of_layers(high_fin, {1}), 18, {})
+    return {"program": "refcalc", "name": case,
+            "description": "Cu(111) as cu111 at the limits of the accepted input: LMAX = 2 "
+                           "with IDEG = 6 on a 60-degree cell, phase shifts at two energies "
+                           "and the last beam as output beam; LMAX = 18",
+            "covers": ["lmax-2", "lmax-18", "ideg-6", "npsi-2", "last-beam-output",
+                       "tensors"],
+            "runs": runs, "inputs": inputs}
+
+
+def ir100_2x1_o_incident_second():
+    """Spec of ir100_2x1_o_incident_second: the incident beam second in its set."""
+    case, source = "ir100_2x1_o_incident_second", "ir100_2x1_o"
+    (run,), inputs = _source_runs("refcalc", source, ["E050_L06"])
+    inputs[run["stdin"]] = swap_first_two_beams(
+        set_first_line_title(inputs[run["stdin"]], f"tl-test {case}"))
+    return {"program": "refcalc", "name": case,
+            "description": "Ir(100)-(2x1)-O as ir100_2x1_o with the incident beam second "
+                           "in its beam set",
+            "covers": ["composite-layer", "incident-beam-not-first", "tensors"],
+            "runs": [run], "inputs": inputs}
+
+
 def wexpel_head(wexpel):
     """The lines of an rfactor WEXPEL up to and including the title (the line
     after the &NL3 block), without the experimental data after it."""
@@ -593,7 +715,7 @@ def drop_exp_points(wexpel, beam, emin, emax):
 
 def set_param(param, name, value):
     """Set one PARAMETER value (NAME = value) in a PARAM file."""
-    new, n = re.subn(rf"\b{name} = \d+", f"{name} = {value}", param)
+    new, n = re.subn(rf"\b({name}\s*=\s*)\d+", rf"\g<1>{value}", param)
     if n != 1:
         raise ValueError(f"expected one '{name} =' in PARAM, found {n}")
     return new
@@ -817,7 +939,7 @@ def ag100_input_forms():
             set_param(set_param(param_e045, "MNPUN", n), "MNT0", n))
     add("E045_L06_asbulk_small", asbulk(fin_e045), param_e045)
     add("E045_L06_tslab1_asbulk_small", set_fin_line(asbulk(fin_e045), "TSLAB", "  1"),
-        param_e045,
+        param_e045, poison_heap=True,
         no_debug=["TSLAB = 1 leaves ASB(1) unset; ref-calc.f divides by AMIN1(ASB(1),",
                   "ASA(1)) (legacy ref-calc.f:680, SIGFPE in the debug build)."])
     add("E045-047_L06_ef_on_grid",
@@ -838,6 +960,7 @@ CASES = {f.__name__: f for f in (ir100_2x1_o_unsorted, ir100_2x1_o_thick_oblique
                                  ir100_2x1_o_thick_partial, ag100_oblique_partial,
                                  ag100_psformat2,
                                  ag100_input_forms, ag100_bulk2_one_beam,
+                                 cu111_input_limits, ir100_2x1_o_incident_second,
                                  ag100_rfactor_hand,
                                  ag100_rfactor_params, ag100_rfactor_beams)}
 

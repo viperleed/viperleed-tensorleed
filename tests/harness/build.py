@@ -2,20 +2,21 @@
 
 See tests/README.md, section 'Build contract':
 - Makefile mode (TensErLEED/Makefile exists): copy TensErLEED/ to a fresh
-  directory and run make -B -C <copy> <program> BUILDDIR=<dir> FC=gfortran
-  FFLAGS=... LDLIBS=... [PARAM=<file>] there, with PARAM passed while one
+  directory and run make -B -C <copy> <program> BUILDDIR=<dir> BINDIR=<dir>
+  FC=gfortran FFLAGS=... LDLIBS=... [PARAM=<file>] there, with PARAM passed while one
   of the program's sources (as the Makefile lists them in
-  <PROGRAM>_SOURCES) still INCLUDEs 'PARAM' (during the refactor). The
-  build fails if a compiler line make runs lacks FFLAGS
+  <PROGRAM>_SOURCES) still INCLUDEs 'PARAM'.
+  The build fails if a compiler line make runs lacks FFLAGS
   (unflagged_compiler_lines).
 - Legacy mode (no TensErLEED/Makefile): compile the program's sources with
   the case's PARAM the same way viperleed does.
 Executables are cached in tests/.build-cache/<program>-<hash>/, where the
 hash covers the build mode, the flags, the full compiler version text and the resolved
 BLAS/LAPACK libraries (toolchain()), the PARAM file if used, and every
-file under TensErLEED/ (Makefile mode) or the program's source files
-(legacy mode), including their paths relative to the tree. The build fails
-if that hash changes during the build (the build must not modify the tree).
+file under TensErLEED/ except the in-tree build products (PRODUCT_DIRS;
+Makefile mode) or the program's source files (legacy mode), including their
+paths relative to the tree. The build fails if that hash changes during the
+build (the build must not modify the tree).
 Concurrent processes (pytest -n, parallel suite runs) build each cache entry
 once: the build of an entry holds a lock file in tests/.build-cache.locks/,
 and processes waiting for it use the finished executable.
@@ -40,6 +41,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CACHE = Path(__file__).parents[1] / ".build-cache"
+# the folders of TensErLEED/ that an in-tree make writes (its BINDIR and
+# BUILDDIR defaults): neither copied to build nor part of the cache key
+PRODUCT_DIRS = ("bin", "build")
 _PARAM_INCLUDE = re.compile(r"^\s*include\s+['\"]PARAM['\"]", re.I | re.M)
 
 
@@ -99,11 +103,21 @@ def needs_param(tl_root, program):
                for p in program_sources(tl_root, program))
 
 
+def executable(directory, program):
+    """The path of program's executable in the build directory: ref-calc
+    builds it under that name from a Makefile, else under the program name."""
+    hyphenated = Path(directory) / "ref-calc"
+    if program == "refcalc" and hyphenated.is_file():
+        return hyphenated
+    return Path(directory) / program
+
+
 def source_files(tl_root, program):
     """All files whose content determines the executable of program."""
     tl = Path(tl_root) / "TensErLEED"
     if uses_makefile(tl_root):
-        return sorted(p for p in tl.rglob("*") if p.is_file())
+        return sorted(p for p in tl.rglob("*")
+                      if p.is_file() and p.relative_to(tl).parts[0] not in PRODUCT_DIRS)
     comp, extra = _LEGACY[program]
     return [tl / d / f for d, f in comp + extra]
 
@@ -185,10 +199,13 @@ def build_in(tmp, tl_root, program, param, flags, use_make, use_param, keep_tree
             # written to; -B because the copy keeps mtimes, and objects that
             # an in-tree make left there (other flags) would look up to date
             copy = tmp / "tree" / "TensErLEED"
-            shutil.copytree(tl_root / "TensErLEED", copy, symlinks=True)
+            tl = tl_root / "TensErLEED"
+            shutil.copytree(tl, copy, symlinks=True,
+                            ignore=lambda d, names: (set(PRODUCT_DIRS) & set(names)
+                                                     if Path(d) == tl else set()))
             param_arg = f" PARAM={Path(param).resolve()}" if use_param else ""
             out = _run(f"{MAKE} -C {copy} {program} BUILDDIR={tmp} "
-                       f"FC=gfortran FFLAGS='{flags.compile}' LDLIBS='{flags.link}'"
+                       f"BINDIR={tmp} FC=gfortran FFLAGS='{flags.compile}' LDLIBS='{flags.link}'"
                        f"{param_arg}", tmp, log)
             # a recipe that drops $(FFLAGS) would build without the checks of
             # DEBUG while the debug tier passes
@@ -281,7 +298,7 @@ def build_program(tl_root, program, param, flags):
             if cache_key(program, key_files(), root, extra) != key:
                 raise BuildError(f"the source tree {root} (or PARAM) "
                                  "changed during the build")
-            if not (tmp / program).is_file():
+            if not executable(tmp, program).is_file():
                 raise BuildError("no executable produced")
         except BaseException as err:
             failed_log = CACHE / f"failed-{program}-{key}.log"
@@ -290,4 +307,4 @@ def build_program(tl_root, program, param, flags):
             if isinstance(err, BuildError):
                 raise BuildError(f"{err}\n(build log: {failed_log})") from err
             raise
-    return cached_dir(program, key_files(), root, extra, fill) / program
+    return executable(cached_dir(program, key_files(), root, extra, fill), program)

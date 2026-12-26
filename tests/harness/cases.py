@@ -9,7 +9,7 @@ case.toml:
     [[runs]]
     name = "..."              # expected outputs live in expected/<name>/
     stdin = "inputs/..."      # file fed to the program on stdin
-    param = "inputs/PARAM"    # PARAM file, used only in legacy build mode
+    param = "inputs/PARAM"    # PARAM file: legacy builds, and the FIN conversion
     files = { WEXPEL = "inputs/..." }  # optional; copied into the run dir
     outputs = ["fd.out", "T_*"]        # globs, resolved in expected/<name>/
     debug = false             # optional; skips the run in the debug build (README, 'Rules')
@@ -268,9 +268,8 @@ def run_stdin(case, run, tl_root, workdir):
     """The file to feed a run of the tree tl_root on stdin.
 
     run.stdin, except for a ref-calc that reads the TL >= 3.0.0 FIN: then a
-    converted copy of it, written into workdir with the values of the run's
-    PARAM (for any PARAM the run is built with: IDEG, NL1, NL2, NPUN and
-    NPSI are the same in the case's and the variants of it).
+    converted copy of it, written into workdir with IDEG, NL1, NL2, NPUN and
+    NPSI from the run's PARAM.
     """
     if case.program == "refcalc" and reads_converted_fin(tl_root):
         path = Path(workdir) / ".stdin"

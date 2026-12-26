@@ -27,7 +27,7 @@ contains
   !! except below the reduced energy (eev + workfn) / em = 1, where it is the
   !! work function minus the even polynomial of the reduced energy with the
   !! coefficients c5 ... c8. With em = 0 the first form holds at all energies.
-  !! The caller rejects a negative em.
+  !! The input reader rejects a negative em.
   pure real(sp) function inner_potential_ev(pot, eev) result(vv)
     !> Parameters; em, c and the work function are used.
     type(inner_potential), intent(in) :: pot
@@ -59,9 +59,6 @@ contains
   !! Atomic Structure, vol. 1, 309, 310. They are used to compute
   !! temperature-dependent phase shifts. Author: Pendry.
   !!
-  !! The dummy ppp is explicitly shaped: its shape (n1, n2, n3) equals the
-  !! PARAM shape of the ref-calc actual, because the input reader requires
-  !! LMAX to equal MLMAX (sizing from LMAX comes later).
   !! The factorial table f is workspace: the routine fills it before use and
   !! no caller reads it afterwards. f(n + 1) is set to n!, in double
   !! precision (REAL*8 on purpose: it avoids a divergence of the sums to

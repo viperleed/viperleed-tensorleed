@@ -41,6 +41,7 @@ outputs = ["fd.out", "amp.out", "T_*", "stdout.exact"]
 # TSLAB = 1 leaves ASB(1) unset; ref-calc.f divides by AMIN1(ASB(1),
 # ASA(1)) (legacy ref-calc.f:680, SIGFPE in the debug build).
 debug = false
+poison_heap = true
 
 [[runs]]
 name = "E045-047_L06_ef_on_grid"

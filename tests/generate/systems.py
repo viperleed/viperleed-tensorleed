@@ -42,6 +42,8 @@ class SystemDef:
     lmax_runs: list | None = None
     multi_energy_run: tuple | None = None
     base_files: dict = field(default_factory=dict)  # name -> content, if no source_zip
+    # names of the runs tier 1 also makes with a poisoned heap (README, 'Rules')
+    poisoned_runs: tuple = ()
 
 
 _AG = EXAMPLES / "Ag(100)" / "input_files.zip"
@@ -160,7 +162,8 @@ SYSTEMS = {
             "Ag_bulkb = 0.10\n")},
         must_cover=["bulk_two_layers", "bulk_layers_distinct_sites"],
         covers=_AG_COVERS + ["two-layer-bulk"],
-        description="Ag(100), bulk repeat unit of two distinct layers (different sites)"),
+        description="Ag(100), bulk repeat unit of two distinct layers (different sites)",
+        poisoned_runs=("E141_L08",)),
     "ag100_mix": SystemDef(
         "ag100_mix", _AG,
         {**_AG_BASE, "ELEMENT_MIX Ag": "Ag Pd"},
@@ -180,7 +183,8 @@ SYSTEMS = {
         must_cover=["nsub_gt_1", "beam_sets>=2", "two_elements"],
         covers=["composite-layer", "beeby", "superstructure", "several-beam-sets",
                 "two-elements", "mideg2", "energy-dependent-lmax", "tensors"],
-        description="Ir(100)-(2x1)-O, composite layers, several beam sets"),
+        description="Ir(100)-(2x1)-O, composite layers, several beam sets",
+        poisoned_runs=("E050_L06",)),
     "ir100_2x1_o_thick": SystemDef(
         "ir100_2x1_o_thick", _IR,
         # O alone, then a layer of two Ir planes (4 sublayers): the vectors
@@ -207,7 +211,8 @@ SYSTEMS = {
         must_cover=["nsub_all_1", "hexagonal"],
         covers=["bravais", "fcc111", "hexagonal", "lateral-bulk-shift", "tensors",
                 "layer-doubling"],
-        description="Cu(111)-(1x1), fcc stacking (non-equivalent mirrored bulk shift)"),
+        description="Cu(111)-(1x1), fcc stacking (non-equivalent mirrored bulk shift)",
+        poisoned_runs=("E050_L05",)),
     "ir100_3x1_o": SystemDef(
         "ir100_3x1_o", None, {"THEO_ENERGIES": "50 110 4", "LMAX": "5-7",
                                 "LAYER_CUTS": f"{_CUTS_LOW} 0.65 0.73"},

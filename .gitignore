@@ -4,6 +4,10 @@
 eeasisss
 eeasisss.exe
 
+# build products of TensErLEED/Makefile
+TensErLEED/bin/
+TensErLEED/build/
+
 # test suite
 tests/.build-cache/
 tests/.build-cache.locks/
